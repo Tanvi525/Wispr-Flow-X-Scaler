@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from .audio import normalize, transcribe
 from .db import catalog, connection, initialize
 from .logic import advance, alerts, outcome, sales
-from .nlu import gemini, local_parse
+from .nlu import aliases, gemini, local_parse
 
 load_dotenv()
 STATIC = Path(__file__).resolve().parents[1] / "static"
@@ -227,6 +227,7 @@ async def audio(session_id: str, request_id: UUID, request: Request):
         get_session(db, session_id)
         if cached := previous_turn(db, session_id, str(request_id)):
             return cached
+        glossary = sorted({term for item in catalog(db).values() for term in aliases(item)})[:120]
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > 8 * 1024 * 1024:
@@ -234,7 +235,7 @@ async def audio(session_id: str, request_id: UUID, request: Request):
         raw.extend(chunk)
     try:
         wav = await run_in_threadpool(normalize, raw)
-        text = await transcribe(request.app.state.http, os.environ["WISPR_API_KEY"], wav)
+        text = await transcribe(request.app.state.http, os.environ["WISPR_API_KEY"], wav, glossary)
     except ValueError:
         text = ""
     except (httpx.HTTPError, KeyError, TypeError, RuntimeError):

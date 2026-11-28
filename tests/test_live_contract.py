@@ -25,6 +25,7 @@ class LiveContract(unittest.TestCase):
                 self.assertEqual(req.url.path, "/api/v1/dash/api")
                 self.assertEqual(req.headers["Authorization"], "Bearer fake-wispr")
                 self.assertEqual(base64.b64decode(payload["audio"]), b"normalized wav")
+                self.assertIn("aata", payload["context"]["dictionary_context"])
                 return httpx.Response(200, json={"text": responses.pop(0)})
             self.assertEqual(req.headers["x-goog-api-key"], "fake-gemini")
             self.assertIn("responseJsonSchema", payload["generationConfig"])

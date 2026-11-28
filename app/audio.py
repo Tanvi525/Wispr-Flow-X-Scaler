@@ -34,8 +34,11 @@ def normalize(raw):
     return buffer.getvalue()
 
 
-async def transcribe(client, key, wav):
-    payload = {"audio": base64.b64encode(wav).decode("ascii")}
+async def transcribe(client, key, wav, glossary):
+    payload = {
+        "audio": base64.b64encode(wav).decode("ascii"),
+        "context": {"app": {"name": "Munim", "type": "ai"}, "dictionary_context": glossary},
+    }
     if langs := os.getenv("WISPR_LANGUAGES", "").strip():
         payload["language"] = [lang.strip() for lang in langs.split(",") if lang.strip()]
     response = await client.post(

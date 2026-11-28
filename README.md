@@ -6,7 +6,7 @@
 
 From this repository, run `docker compose up --build` with Docker Desktop running and open [http://localhost:8000](http://localhost:8000). Demo mode starts with 15 products, three customer profiles, order history and a sample udhaar balance. SQLite persists in the `munim-data` Docker volume.
 
-For a Python 3.12 run without Docker, from PowerShell:
+For a Python 3.12 run without Docker, use these PowerShell commands.
 
 ```powershell
 python -m venv .venv
@@ -26,7 +26,7 @@ The app uses Wispr Flow REST for transcription, Gemini structured output for int
 
 The Docker service binds to localhost. Live mode is a single-shop prototype with a shared shopkeeper token and anonymous customer sessions. The included seed data is fictional. Use a separate database for any live demonstration.
 
-Provider references: [Wispr Flow developer documentation](https://api-docs.wisprflow.ai/rest_api_quickstart) · [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output) · [Gemini model catalog](https://ai.google.dev/gemini-api/docs/models).
+[Wispr Flow REST quickstart](https://api-docs.wisprflow.ai/rest_api_quickstart) · [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output) · [Gemini model catalog](https://ai.google.dev/gemini-api/docs/models).
 
 ## Verify
 
