@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Munim · Scaler × Wispr Flow</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9eadf; color: #172e25; font: clamp(14px, 2.1vw, 26px)/1.4 system-ui, sans-serif; }
+  main { width: min(100%, 1280px); margin: auto; }
+  section { min-height: 56.25vw; max-width: 1280px; padding: 7% 9%; background: #fffefa; margin: 24px 0; display: flex; flex-direction: column; justify-content: center; }
+  section.dark { background: #172e25; color: #fffefa; }
+  section.green { background: #cbe5a8; }
+  h1, h2 { font-family: Georgia, serif; line-height: 1.05; letter-spacing: -.04em; margin: 0 0 .3em; }
+  h1 { font-size: clamp(64px, 13vw, 160px); }
+  h2 { font-size: clamp(34px, 6vw, 77px); }
+  p { margin: .4em 0; max-width: 37em; }
+  small { letter-spacing: .13em; font-weight: 750; text-transform: uppercase; margin-bottom: 1em; opacity: .9; }
+  .cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .8em; margin-top: 1em; }
+  .card { border: 1px solid #a6bd9d; border-radius: 12px; padding: .85em; margin: 0; }
+  strong { display: block; }
+  blockquote { margin: .7em 0; padding-left: .8em; border-left: 4px solid #5d8444; font-family: Georgia, serif; font-size: 1.12em; }
+  @media (max-width: 650px) { .cards { grid-template-columns: 1fr; } }
+  @page { size: 13.333in 7.5in; margin: 0; }
+  @media print {
+    body { font-size: 25px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    section { width: 13.333in; height: 7.5in; max-width: none; min-height: 0; margin: 0; break-after: page; }
+    section:last-child { break-after: auto; }
+  }
+</style>
+<main>
+  <section class="dark">
+    <small>Scaler × Wispr Flow · Small Businesses</small>
+    <h1>Munim.</h1>
+    <h2>Bolo, aur hisaab ho jaye.</h2>
+    <p>A voice-first shopbook for neighbourhood businesses.</p>
+  </section>
+  <section>
+    <small>The counter</small>
+    <h2>A voice note starts a pile of work.</h2>
+    <blockquote>“Bhaiya, 2 kilo aata aur ghee bhej do.”</blockquote>
+    <div class="cards">
+      <p class="card"><strong>Wrong orders</strong> A quantity can get lost while serving another customer.</p>
+      <p class="card"><strong>Forgotten dues</strong> Udhaar lives in a paper ledger or someone’s memory.</p>
+      <p class="card"><strong>Missed sales</strong> The shop discovers an empty shelf after a customer asks.</p>
+    </div>
+  </section>
+  <section class="green">
+    <small>Who it serves</small>
+    <h2>The owner behind the counter.</h2>
+    <p>Grocers take daily orders. Workshops capture complaints and estimates. Tailors track measurements and deadlines.</p>
+    <p>The first prototype covers grocery operations and garage job cards.</p>
+  </section>
+  <section>
+    <small>How Munim works</small>
+    <h2>Speak. Check. Confirm.</h2>
+    <p>Munim transcribes a voice note, matches items and quantities to the catalog, and asks a short question when a detail is missing.</p>
+    <p>After confirmation, it updates the shopbook and generates a bill or reads back the result.</p>
+  </section>
+  <section class="dark">
+    <small>Demo</small>
+    <h2>“Ghee 500 gram ya 1 kilo?”</h2>
+    <p>Confirm 2 kg aata and 1 kg ghee. The itemised bill comes to ₹842 and the stock update appears in the shopkeeper view.</p>
+    <p>Then record Sharma ji’s ₹500 payment. His opening due of ₹1,700 drops to ₹1,200.</p>
+  </section>
+  <section>
+    <small>Voice-first</small>
+    <h2>Talk the way you already do.</h2>
+    <p>Customers can send a voice note while away from the shop. Owners can keep their hands free while weighing, packing, or repairing.</p>
+    <p>Catalog aliases link words like aata and godhumai to the same item.</p>
+  </section>
+  <section class="green">
+    <small>Two workflows</small>
+    <h2>One conversation, different records.</h2>
+    <div class="cards">
+      <p class="card"><strong>Kirana</strong> Order lines, bills, stock, and the customer ledger.</p>
+      <p class="card"><strong>Garage</strong> Vehicle registration, complaint, and estimate.</p>
+      <p class="card"><strong>Languages</strong> Hinglish demo fixtures. Additional live coverage depends on recorded tests.</p>
+    </div>
+  </section>
+  <section>
+    <small>Shop memory</small>
+    <h2>“Same as last time.”</h2>
+    <p>Munim builds a fresh draft from the saved order and checks stock and prices again.</p>
+    <p>The shopkeeper sees expiry dates, low-stock alerts, and a restock list based on recent sales and stock floors.</p>
+  </section>
+  <section class="dark">
+    <small>Reliability</small>
+    <h2>A bad transcript stays a draft.</h2>
+    <p>Voice note → Wispr Flow → Gemini extraction → catalog and quantity checks → confirmation → SQLite transaction.</p>
+    <p>For “200 kilo cheeni,” Munim asks for a second look and checks available stock before it offers a final draft.</p>
+  </section>
+  <section>
+    <small>Next milestone</small>
+    <h2>Test it at the counter.</h2>
+    <p>Recruit a small group of shopkeepers. Measure item accuracy, order completion time and alert lead time with consented recordings.</p>
+    <p><strong>Our ask</strong> Pilot partners and access to Wispr Flow for live judging.</p>
+  </section>
+</main>
+</html>

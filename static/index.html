@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172e25">
+<link rel="icon" href="data:,">
+  <title>Munim — Bolo, aur hisaab ho jaye</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><span class="mark" aria-hidden="true">मु</span><div><strong>munim.</strong><small>THE VOICE-FIRST SHOPBOOK</small></div></div>
+    <nav aria-label="Workspace">
+      <button id="customer-tab" aria-pressed="true">Customer</button>
+      <button id="owner-tab" aria-pressed="false">Shopkeeper</button>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <p id="shop" class="eyebrow">MUNIM GENERAL STORE</p>
+      <h1>Bolo, aur <em>hisaab</em> ho jaye.</h1>
+      <p id="hero-caption">Send a voice note to place an order with your local shop.</p>
+    </section>
+    <div class="layout" id="layout">
+      <section class="panel conversation" aria-labelledby="conversation-title">
+        <div class="panel-heading">
+          <div><span class="eyebrow" id="mode">VOICE COUNTER</span><h2 id="conversation-title">Your conversation</h2></div>
+          <label id="customer-label" hidden>Customer
+            <select id="person"><option value="sharma">Sharma ji</option><option value="meena">Meena</option><option value="arun">Arun</option></select>
+          </label>
+          <button class="plain" id="reset" type="button" title="Start a new conversation">New chat</button>
+        </div>
+        <form id="unlock" hidden><label>Owner access token <input id="token" type="password" autocomplete="off" required></label><button>Unlock</button></form>
+        <div id="messages" class="messages" role="log" aria-live="polite"></div>
+        <div id="actions" class="actions"></div>
+        <div class="controls">
+          <p id="status" role="status"></p>
+          <button id="record" class="record" hidden>● Record voice note</button>
+          <label id="upload-label" class="upload" hidden>Upload audio <input type="file" id="upload" accept="audio/*,video/webm,.ogg,.wav,.webm,.m4a"></label>
+          <label class="speech"><input id="speak" type="checkbox"> Speak replies</label>
+        </div>
+        <form id="manual" hidden>
+          <input id="text" aria-label="Demo transcript" maxlength="800" placeholder="Try a demo transcript…">
+          <button>Send</button>
+        </form>
+      </section>
+      <aside id="sample-panel" class="panel samples" hidden>
+        <span class="eyebrow">DEMO MODE</span>
+        <h2>Try a voice note</h2>
+        <p>Pick a sample to hear it and run its saved transcript.</p>
+        <div id="samples"></div>
+      </aside>
+    </div>
+    <section id="dashboard" hidden aria-label="Shop dashboard"></section>
+  </main>
+  <footer>Munim · Scaler × Wispr Flow</footer>
+</body>
+</html>
