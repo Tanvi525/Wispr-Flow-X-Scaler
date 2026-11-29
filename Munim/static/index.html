@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14213b">
+  <link rel="icon" href="data:,">
+  <title>Munim | Order counter</title>
+  <link rel="stylesheet" href="/assets/style.css?v=counter-2">
+  <script src="/assets/app.js?v=counter-2" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><span class="mark" aria-hidden="true">मु</span><strong>Munim</strong><span id="shop"></span></div>
+    <span id="engine" class="engine"></span>
+  </header>
+  <main>
+    <header class="page-heading">
+      <div><h1>Order counter</h1><p>Register the customer, then speak the order.</p></div>
+      <button id="reset" class="secondary" type="button" hidden>New order</button>
+    </header>
+    <form id="unlock" class="panel auth" hidden>
+      <h2>Unlock your shop</h2>
+      <label>Shopkeeper access token<input id="token" type="password" autocomplete="off" required></label>
+      <button>Unlock shop</button>
+    </form>
+    <p id="status" class="status" role="status"></p>
+    <div id="workspace" class="workspace" hidden>
+      <div class="checkout">
+        <section class="panel block" aria-labelledby="customer-title">
+          <h2 id="customer-title">Customer details</h2>
+          <form id="customer">
+            <div class="fields">
+              <label>Full name<input id="customer-name" autocomplete="off" required maxlength="100" placeholder="e.g. Anita Rao"></label>
+              <label>Phone number<input id="customer-phone" type="tel" autocomplete="off" required minlength="7" maxlength="30" placeholder="e.g. +91 98765 43210"></label>
+            </div>
+            <div class="form-actions"><button>Start order</button><button id="tools" class="secondary" type="button">Use shop tools</button></div>
+          </form>
+          <div id="contact-card" class="contact-card" hidden><strong id="contact-name"></strong><span id="contact-phone"></span></div>
+        </section>
+        <section class="panel block voice" id="voice" aria-labelledby="conversation-title" hidden>
+          <div class="voice-heading"><h2 id="conversation-title">Voice order</h2><p id="processed" aria-live="polite"></p></div>
+          <div class="controls" id="controls">
+            <button id="record" class="record" type="button" aria-pressed="false" hidden><span class="mic-dot" aria-hidden="true"></span><span id="record-label">Start listening</span></button>
+            <p id="mic-status" role="status" hidden></p>
+            <meter id="mic-level" min="0" max="1" value="0" aria-label="Microphone level" hidden></meter>
+          </div>
+          <div class="voice-options">
+            <label id="upload-label" hidden>Upload audio <input type="file" id="upload" accept="audio/*,video/webm,.ogg,.wav,.webm,.m4a"></label>
+            <label class="speech"><input id="speak" type="checkbox"> Speak replies</label>
+          </div>
+          <div id="messages" class="messages" role="log" aria-live="polite"></div>
+          <div id="draft" hidden></div>
+          <div id="actions" class="actions"></div>
+          <form id="dictation" hidden>
+            <label for="text">Type or use your Wispr Flow shortcut</label>
+            <div class="dictation-input">
+              <input id="text" maxlength="800" placeholder="e.g. Two packets of Oreos">
+              <button>Send</button>
+            </div>
+          </form>
+        </section>
+        <aside id="sample-panel" class="panel block" hidden>
+          <h2>Demo commands</h2>
+          <div id="samples" class="samples"></div>
+        </aside>
+      </div>
+      <aside id="dashboard" class="dashboard" aria-label="Shop dashboard"></aside>
+    </div>
+  </main>
+</body>
+</html>

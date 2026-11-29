@@ -1,0 +1,11 @@
+services:
+  app:
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/munim-vertex.json
+    volumes:
+      - type: bind
+        source: ${GOOGLE_APPLICATION_CREDENTIALS:?Set the JSON file path in .env}
+        target: /run/secrets/munim-vertex.json
+        read_only: true
+        bind:
+          create_host_path: false
