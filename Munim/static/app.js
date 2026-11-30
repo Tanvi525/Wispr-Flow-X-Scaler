@@ -8,8 +8,9 @@ const demoTitles = {
   repeat: "Repeat the last order", large: "Check an unusual quantity", payment: "Record a payment",
   price: "Change a price", sales: "Hear weekly sales", restock: "Get a restock list",
   stock: "Receive inventory", job: "Create a garage job card",
+  balance: "Ask a customer’s balance", check: "Check stock of an item",
 };
-const samples = ["order", "size", "yes", "payment", "sales", "restock", "price", "stock", "repeat", "job", "large"];
+const samples = ["order", "size", "yes", "payment", "balance", "check", "sales", "restock", "price", "stock", "repeat", "job", "large"];
 let config, session, contact, recorder, recordingTimeout, busy = false, unlocked = false;
 let token = "";
 
@@ -138,7 +139,7 @@ async function send(payload, sampleVoice) {
   if (!session) return;
   await run(async () => {
     const id = requestId();
-    if (sampleVoice) speak(sampleVoice, /aata|kilo|Sharma|Haan|hafte|aaye|cheeni/i.test(sampleVoice) ? "hi" : "en");
+    if (sampleVoice) speak(sampleVoice, /aata|kilo|Sharma|Haan|hafte|aaye|cheeni|kitna|bacha/i.test(sampleVoice) ? "hi" : "en");
     const result = payload instanceof Blob
       ? await api("/api/sessions/" + session + "/audio/" + id, { method: "POST", body: payload })
       : await api("/api/sessions/" + session + "/turn", {

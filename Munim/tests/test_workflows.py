@@ -164,5 +164,47 @@ class Workflows(unittest.TestCase):
                 self.assertEqual(self.turn(self.session(), text=text)["total"], total)
 
 
+    def contact_session(self, name="Anita Rao", phone="9876543210"):
+        result = self.client.post("/api/sessions", json={
+            "role": "owner", "customer": None, "contact": {"name": name, "phone": phone}})
+        return result.json()["id"]
+
+    def test_natural_order_phrasings(self):
+        for text, total in (("2 kilo aata 1 kilo chini", 14000), ("mujhe 3 anda chahiye please", 2400),
+                            ("half kg ghee", 37500), ("do kilo chawal aur teen packet maggi", 17500),
+                            ("2 kilo aata de do", 9200)):
+            with self.subTest(text=text):
+                self.assertEqual(self.turn(self.contact_session(), text=text)["total"], total)
+
+    def test_payment_phrasings(self):
+        session = self.session("owner")
+        for text, reply in (("Sharma ji ne 200 diye", "₹200.00 payment for Sharma ji"),
+                            ("Sharma ji paid 300", "₹300.00 payment for Sharma ji"),
+                            ("Meena ka 300 udhaar likh do", "₹300.00 credit sale for Meena")):
+            with self.subTest(text=text):
+                self.assertIn(reply, self.turn(session, text=text)["reply"])
+                self.turn(session, action="cancel")
+
+    def test_balance_and_stock_queries_do_not_write(self):
+        session = self.session("owner")
+        self.assertIn("1700 rupaye", self.turn(session, text="Sharma ji ka balance kitna hai")["reply"])
+        self.assertIn("₹1,700.00", self.turn(session, text="how much does Sharma ji owe")["reply"])
+        self.assertIn("35 kg", self.turn(session, text="chawal kitna bacha hai")["reply"])
+        self.assertIn("8 kg in stock", self.turn(session, text="how much ghee is left")["reply"])
+        self.assertEqual(self.item("rice")["stock"], 35000)
+
+    def test_query_keeps_open_draft(self):
+        session = self.contact_session()
+        self.assertEqual(self.turn(session, text="2 kilo aata")["total"], 9200)
+        reply = self.turn(session, text="aata kitna bacha hai")
+        self.assertIn("25 kg", reply["reply"])
+        self.assertEqual(reply["actions"], ["confirm", "cancel"])
+        self.assertEqual(self.turn(session, action="confirm")["bill"]["total"], 9200)
+
+    def test_own_balance_at_counter(self):
+        session = self.contact_session()
+        self.assertIn("no dues", self.turn(session, text="mera balance batao")["reply"])
+
+
 if __name__ == "__main__":
     unittest.main()

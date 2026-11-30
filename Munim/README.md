@@ -14,6 +14,16 @@ python -m venv .venv
 & .\.venv\Scripts\python.exe -m uvicorn app.main:app
 ```
 
+On macOS or Linux, from the `Munim` folder:
+
+```bash
+uv venv --python 3.12 .venv   # or: python3.12 -m venv .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python -m uvicorn app.main:app
+```
+
+Settings live in `.env`; copy `.env.example` to start. Recording audio in live mode needs FFmpeg (`brew install ffmpeg`).
+
 At the order counter, enter a customer name and phone number and click **Start order**. In demo commands, choose **Start an order**, **Answer the size question**, and **Confirm the draft**. The bill totals ₹842 and shows the registered customer. Enter the same phone on a later visit to reuse their order history. The same workspace can record payments, check sales, and save garage job cards.
 
 Demo samples use browser speech synthesis and fixed transcripts. Speak replies uses the voices available on your device.

@@ -8,9 +8,11 @@ from pydantic import BaseModel, Field
 
 NUMBERS = {
     "ek": "1", "one": "1", "do": "2", "two": "2", "teen": "3", "three": "3",
-    "char": "4", "chaar": "4", "paanch": "5", "das": "10", "aadha": ".5",
-    "adha": ".5", "dhai": "2.5", "dedh": "1.5", "एक": "1", "दो": "2",
-    "तीन": "3", "आधा": ".5", "ढाई": "2.5", "oru": "1", "rendu": "2",
+    "char": "4", "chaar": "4", "four": "4", "paanch": "5", "five": "5", "chhe": "6", "six": "6",
+    "saat": "7", "seven": "7", "aath": "8", "eight": "8", "nau": "9", "nine": "9",
+    "das": "10", "ten": "10", "aadha": ".5", "adha": ".5", "half": ".5", "sawa": "1.25",
+    "dhai": "2.5", "dedh": "1.5", "एक": "1", "दो": "2", "तीन": "3", "चार": "4", "पांच": "5",
+    "आधा": ".5", "डेढ़": "1.5", "ढाई": "2.5", "oru": "1", "rendu": "2",
 }
 UNITS = {
     "kilograms": "kg", "kilogram": "kg", "kilos": "kg", "kilo": "kg", "kg": "kg",
@@ -23,7 +25,21 @@ NUMBER = r"(?:\d+(?:\.\d+)?|\.\d+|" + "|".join(NUMBERS) + ")"
 UNIT = r"(?:" + "|".join(UNITS) + ")"
 QUANTITY = re.compile(r"(?<![\w.-])(" + NUMBER + r")(?:\s*(" + UNIT + r"))?(?!\w)")
 INTENTS = Literal["order", "repeat", "credit", "payment", "price", "stock", "sales",
-                  "restock", "confirm", "reject", "job", "unknown"]
+                  "restock", "balance", "stockcheck", "confirm", "reject", "job", "unknown"]
+FILLER = re.compile(r"(?<!\w)(?:de do|bhej do|kar do|de dijiye|bhej dijiye|de dena|bhej dena|dena|chahiye|"
+                    r"please|mujhe|दे दो|भेज दो|कर दो|चाहिए|मुझे)(?!\w)")
+BALANCE = re.compile(r"(?<!\w)(?:balance|baaki|baki|bakaya|hisaab|hisab|outstanding|dues?|owes?|"
+                     r"kitna udhaar|udhaar kitna|बाकी|हिसाब)(?!\w)")
+STOCK_CHECK = re.compile(r"(?<!\w)(?:kitn[aei] (?:bacha|bache|bachi|stock|hai|hain|pada)|how (?:much|many)|"
+                         r"left|stock check|check stock|in stock|stock (?:of|kitna)|कितना)(?!\w)")
+PAYMENT_WORDS = {"jama", "paid", "diye", "de diye", "bhare", "gave"}
+PAYMENT = re.compile(r"(.+?)\s+(?:(?:ka|ke|ki|ne|se)\s+)?(?:rs\.?\s*|₹\s*)?(\d+(?:\.\d+)?)"
+                     r"(?:\s*(?:rupaye|rupay|rupees|rs))?\s+(jama|udhaar|udhar|paid|credit|de diye|diye|bhare|likh)\b")
+PAYMENT_EN = re.compile(r"(.+?)\s+(paid|gave)\s+(?:rs\.?\s*|₹\s*)?(\d+(?:\.\d+)?)\b")
+NOT_A_NAME = {"ka", "ke", "ki", "balance", "baaki", "baki", "bakaya", "hisaab", "hisab", "kitna", "kitni",
+              "hai", "how", "much", "does", "do", "owe", "owes", "what", "is", "outstanding", "due", "dues",
+              "udhaar", "the", "of", "batao", "bata", "check", "show", "tell", "me", "का", "की", "बाकी",
+              "हिसाब", "कितना", "है", "mera", "meri", "mere", "my", "मेरा"}
 
 
 class Line(BaseModel):
@@ -77,6 +93,16 @@ def aliases(item):
     return {item["id"], item["name"].casefold(), *item["aliases"].split("|")}
 
 
+def split_runs(part):
+    """Split "2 kilo aata 1 kilo cheeni" into one run per leading quantity."""
+    part = part.strip()
+    found = list(QUANTITY.finditer(part))
+    if len(found) < 2 or found[0].start() != 0:
+        return [part]
+    bounds = [match.start() for match in found] + [len(part)]
+    return [part[start:end].strip() for start, end in zip(bounds, bounds[1:])]
+
+
 def local_parse(text, items):
     value = text.strip().casefold().strip(".!?। ")
     language = "ta" if re.search(r"[\u0b80-\u0bff]", value) else (
@@ -94,17 +120,25 @@ def local_parse(text, items):
         result["intent"] = "restock"
     elif match := re.fullmatch(r"job\s+([a-z0-9-]{4,16})\s+(.{1,190}?)\s+estimate\s+(\d+(?:\.\d+)?)", value):
         result.update(intent="job", vehicle=match[1].upper(), complaint=match[2], amount=match[3])
-    elif match := re.search(r"(.+?)\s+(?:ka\s+)?(\d+(?:\.\d+)?)\s+(jama|udhaar|paid|credit)\b", value):
-        result.update(intent="payment" if match[3] in {"jama", "paid"} else "credit",
+    elif match := PAYMENT.search(value):
+        result.update(intent="payment" if match[3] in PAYMENT_WORDS else "credit",
                       customer=match[1], amount=match[2])
+    elif match := PAYMENT_EN.search(value):
+        result.update(intent="payment", customer=match[1], amount=match[3])
+    elif BALANCE.search(value) and not re.search(r"\d", value):
+        words = re.sub(r"'s\b", "", value).split()
+        result.update(intent="balance", customer=" ".join(w for w in words if w not in NOT_A_NAME))
     else:
-        if "rate" in value or "price" in value:
+        if STOCK_CHECK.search(value):
+            result["intent"] = "stockcheck"
+        elif "rate" in value or "price" in value:
             result["intent"] = "price"
         elif re.search(r"\b(aaye|arrived|received|add stock)\b", value):
             result["intent"] = "stock"
         # Split only explicit list separators. Each segment must resolve to one catalog item.
-        value = re.sub(r"^(?:bhaiya|भैया)\s*,\s*", "", value)
-        segments = re.split(r"\s+(?:aur|and|और)\s+|,\s*", value)
+        value = re.sub(r"^(?:bhaiya|bhaiyya|bhai|भैया)\s*,?\s*", "", value)
+        value = " ".join(FILLER.sub(" ", value).split())
+        segments = [run for part in re.split(r"\s+(?:aur|and|और)\s+|,\s*", value) for run in split_runs(part)]
         if len(segments) > 15:
             return Parsed(**{**result, 'intent': 'unknown'})
         found = []
@@ -120,13 +154,16 @@ def local_parse(text, items):
                 part = re.sub(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", " ", part, count=1)
             else:
                 key = ""
-            part = re.sub(r"(?<!\w)(?:de do|bhej do|kar do|दे दो|भेज दो|कर दो)(?!\w)", " ", part)
             amounts = list(QUANTITY.finditer(part))
             qty, unit = (amounts[0][1], amounts[0][2] or "") if len(amounts) == 1 else ("", "")
             if not qty and re.search(r"\bpaav\b", part):
                 qty, unit = "1", "paav"
+            if result["intent"] == "stockcheck" and not key:
+                continue
             found.append(Line(spoken=key or part.strip()[:100], quantity=qty, unit=unit,
                               confidence=1 if key else 0))
+        if result["intent"] == "stockcheck" and not found:
+            result["intent"] = "unknown"
         if any(line.confidence for line in found):
             result["lines"] = found
             if result["intent"] == "unknown":
@@ -149,7 +186,9 @@ async def gemini(client, model, transcript, items, pending, *, wav=None):
         "quantities, prices or customers. For the spoken product field, use only its name without quantity or unit. "
         "Preserve brands such as Oreo or Parle-G. Use the catalog aliases as a spelling guide. "
         "Use order with line items, repeat for previous order, payment for jama, "
-        "credit for udhaar, price for a price update, stock for arrivals. "
+        "credit for udhaar, price for a price update, stock for arrivals, "
+        "balance when asking what a customer owes (put the name in customer), "
+        "stockcheck when asking how much of a product is left (one line per product, empty quantity). "
         "Use confirm/reject only for unambiguous confirmation/cancellation. "
         "Use decimal quantity strings, kg/g/l/ml/piece/packet/dozen/paav. "
         "For a clarification, return the answer as one order line. "

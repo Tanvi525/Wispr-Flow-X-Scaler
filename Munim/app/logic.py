@@ -240,12 +240,56 @@ def apply_owner(db, pending):
     return outcome(f"Job card #{job_id} saved.", language)
 
 
+QUERIES = {"sales", "restock", "balance", "stockcheck"}
+
+
+def answer_query(db, session, parsed, items):
+    intent, lang = parsed.intent, parsed.language
+    if intent == "sales":
+        report = sales(db)
+        top = ", ".join(row["name"] for row in report["top"]) or "no items yet"
+        return outcome(f'{report["orders"]} orders this week, {money(report["current"])} in sales. '
+                       f'Top items: {top}. Last week: {money(report["previous"])}.', lang)
+    if intent == "restock":
+        rows = [f'{row["name"]}: {row["reorder"]}' for row in alerts(db) if row["kind"] == "Low stock"]
+        return outcome("Restock " + ", ".join(rows) if rows else "No items need restocking.", lang)
+    if intent == "balance":
+        name = " ".join(parsed.customer.casefold().split())
+        people = [row for row in db.execute("SELECT * FROM customers")
+                  if name and name in {row["name"].casefold(), row["id"]}]
+        if not name and session["customer"]:
+            people = db.execute("SELECT * FROM customers WHERE id=?", (session["customer"],)).fetchall()
+        if len(people) != 1:
+            return outcome("Which customer? Say their name, for example “Sharma ji ka balance”.", lang)
+        person = people[0]
+        due = db.execute("SELECT coalesce(sum(amount),0) FROM ledger WHERE customer=?", (person["id"],)).fetchone()[0]
+        if lang == "hi":
+            return outcome(f'{person["name"]} ka baaki {due / 100:g} rupaye hai.' if due > 0
+                           else f'{person["name"]} ka koi baaki nahi hai.', lang)
+        return outcome(f'{person["name"]} owes {money(due)}.' if due > 0
+                       else f'{person["name"]} has no dues.', lang)
+    found = [item for line in parsed.lines if (item := catalog_item(line.spoken, items))]
+    if not found:
+        return outcome("Which product? For example “chawal kitna bacha hai”.", lang)
+    if lang == "hi":
+        return outcome(" ".join(f'{item["aliases"].split("|")[0]} {show_qty(item["stock"], item["unit"])} bacha hai, '
+                                f'{item["price"] / 100:g} rupaye per {item["unit"]}.' for item in found), lang)
+    return outcome(" ".join(f'{item["name"]}: {show_qty(item["stock"], item["unit"])} in stock at '
+                            f'{money(item["price"])} per {item["unit"]}.' for item in found), lang)
+
+
 def advance(db, session, pending, parsed, text, items, shop, upi):
     intent, lang = parsed.intent, parsed.language
     if session["customer"] is None and intent in {"order", "repeat", "job"}:
         return pending, outcome("Start a new order and enter the customer’s name and phone first.", lang)
     if intent == "reject":
         return None, outcome("Draft cancelled. Send a new voice note when ready.", lang)
+    if intent in QUERIES and session["role"] == "owner" and (not pending or pending["stage"] != "clarify"):
+        # Answer without discarding an open draft; keep its buttons on screen.
+        result = answer_query(db, session, parsed, items)
+        if pending:
+            result["actions"] = ["confirm", "cancel"]
+        return pending, result
     if pending:
         lang = pending["language"]
         stage = pending["stage"]
@@ -292,15 +336,6 @@ def advance(db, session, pending, parsed, text, items, shop, upi):
         if rows:
             return draft_order(rows, items, lang)
         return None, outcome("No previous order found. What would you like?", lang)
-    if session["role"] == "owner":
-        if intent in {"payment", "credit", "stock", "price", "job"}:
-            return owner_draft(db, session, parsed, items)
-        if intent == "sales":
-            report = sales(db)
-            top = ", ".join(row["name"] for row in report["top"]) or "no items yet"
-            return None, outcome(f'{report["orders"]} orders this week, {money(report["current"])} in sales. '
-                                 f'Top items: {top}. Last week: {money(report["previous"])}.', lang)
-        if intent == "restock":
-            rows = [f'{row["name"]}: {row["reorder"]}' for row in alerts(db) if row["kind"] == "Low stock"]
-            return None, outcome("Restock " + ", ".join(rows) if rows else "No items need restocking.", lang)
+    if session["role"] == "owner" and intent in {"payment", "credit", "stock", "price", "job"}:
+        return owner_draft(db, session, parsed, items)
     return None, outcome("I didn't catch a command. Try a product and quantity.", lang)

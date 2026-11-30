@@ -43,6 +43,8 @@ SAMPLES = {
     "large": "200 kilo cheeni",
     "job": "Job MH12AB1234 brake noise estimate 1200",
     "restock": "Show the restock list",
+    "balance": "Sharma ji ka balance kitna hai",
+    "check": "Chawal kitna bacha hai",
 }
 
 
