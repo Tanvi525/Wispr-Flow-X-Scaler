@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230">
+  <ellipse cx="182" cy="212" rx="170" ry="13" fill="#e8c3a3" opacity=".6"/>
+  <!-- poles and awning -->
+  <path d="M66 52v100M294 52v100" stroke="#8a5a44" stroke-width="6" stroke-linecap="round"/>
+  <path d="M52 22h256l22 34H30Z" fill="#2f7d7a"/>
+  <path d="M84 22h32l-6 34H68ZM148 22h32v34h-38ZM212 22h32l14 34h-40ZM276 22h32l22 34h-42Z" fill="#f6ead7"/>
+  <path d="M30 56h37.500c0 20-37.500 20-37.500 0Z M105 56h37.500c0 20-37.500 20-37.500 0Z M180 56h37.500c0 20-37.500 20-37.500 0Z M255 56h37.500c0 20-37.500 20-37.500 0Z" fill="#2f7d7a"/>
+  <path d="M67.500 56H105c0 20-37.500 20-37.500 0Z M142.500 56H180c0 20-37.500 20-37.500 0Z M217.500 56H255c0 20-37.500 20-37.500 0Z M292.500 56H330c0 20-37.500 20-37.500 0Z" fill="#f6ead7"/>
+  <!-- produce -->
+  <g fill="#f3871f"><circle cx="92" cy="132" r="13"/><circle cx="115" cy="132" r="13"/><circle cx="138" cy="132" r="13"/><circle cx="104" cy="113" r="13"/><circle cx="127" cy="113" r="13"/><circle cx="115" cy="95" r="12"/></g>
+  <g fill="#ffd07a"><circle cx="88" cy="128" r="3"/><circle cx="111" cy="128" r="3"/><circle cx="100" cy="109" r="3"/><circle cx="111" cy="91" r="3"/></g>
+  <g fill="#d9473f"><circle cx="170" cy="133" r="12"/><circle cx="192" cy="133" r="12"/><circle cx="214" cy="133" r="12"/><circle cx="181" cy="116" r="12"/><circle cx="203" cy="116" r="12"/></g>
+  <path d="M168 123l5 4 5-4M190 123l5 4 5-4M201 106l5 4 5-4" fill="none" stroke="#3f7d4c" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="258" cy="121" rx="19" ry="27" fill="#f6b32b"/>
+  <path d="M246 104l24 34M270 104l-24 34M240 118l20 28M276 118l-20 28" stroke="#c9771c" stroke-width="2"/>
+  <path d="M258 96c-14-4-16-18-16-18 9 2 12 8 12 8 0-12 5-18 5-18s5 8 3 18c3-8 12-10 12-10s-2 16-16 20Z" fill="#3f7d4c"/>
+  <!-- cart bed with a block-printed cloth -->
+  <rect x="48" y="140" width="266" height="22" rx="5" fill="#8c2f45"/>
+  <path d="M54 162h254v14l-12.700 10-12.700-10-12.700 10-12.700-10-12.700 10-12.700-10-12.700 10-12.700-10-12.700 10-12.700-10-12.700 10-12.700-10-12.700 10-12.700-10-12.700 10-12.700-10-12.700 10-12.700-10-12.700 10-12.700-10Z" fill="#f9c74f"/>
+  <g fill="#fff6e6"><circle cx="74" cy="151" r="3"/><circle cx="104" cy="151" r="3"/><circle cx="134" cy="151" r="3"/><circle cx="164" cy="151" r="3"/><circle cx="194" cy="151" r="3"/><circle cx="224" cy="151" r="3"/><circle cx="254" cy="151" r="3"/><circle cx="284" cy="151" r="3"/></g>
+  <path d="M314 150l34-16" stroke="#8a5a44" stroke-width="7" stroke-linecap="round"/>
+  <!-- wheels -->
+  <g fill="none" stroke="#2c4f7c" stroke-width="7"><circle cx="102" cy="180" r="30"/><circle cx="262" cy="180" r="30"/></g>
+  <g stroke="#2c4f7c" stroke-width="3.500"><path d="M102 150v60M72 180h60M81 159l42 42M123 159l-42 42M262 150v60M232 180h60M241 159l42 42M283 159l-42 42"/></g>
+  <g fill="#f9c74f" stroke="#2c4f7c" stroke-width="3"><circle cx="102" cy="180" r="7"/><circle cx="262" cy="180" r="7"/></g>
+</svg>

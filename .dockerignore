@@ -4,3 +4,5 @@
 data
 __pycache__
 **/__pycache__
+**/gen-lang-client-*.json
+**/*-sa-key-*.json

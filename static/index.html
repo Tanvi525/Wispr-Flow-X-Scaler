@@ -3,58 +3,162 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#172e25">
-  <link rel="icon" href="data:,">
-  <title>Munim — Bolo, aur hisaab ho jaye</title>
-  <link rel="stylesheet" href="/assets/style.css">
-  <script src="/assets/app.js" defer></script>
+  <meta name="theme-color" content="#c9503f">
+  <meta name="description" content="Munim is a voice-first shopbook for neighbourhood businesses. Bolo, aur hisaab ho jaye.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23c9503f'/%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='none' stroke='%23f4b41a' stroke-dasharray='3 2'/%3E%3Ctext x='16' y='22' font-size='17' font-weight='700' text-anchor='middle' fill='%23fff'%3E%E0%A4%AE%E0%A5%81%3C/text%3E%3C/svg%3E">
+  <title>Munim | Voice shopbook</title>
+  <link rel="stylesheet" href="/assets/fonts/fonts.css?v=bazaar-2">
+  <link rel="stylesheet" href="/assets/style.css?v=bazaar-2">
+  <script src="/assets/app.js?v=bazaar-2" defer></script>
 </head>
-<body>
-  <header class="site-header">
-    <div class="brand"><span class="mark" aria-hidden="true">मु</span><div><strong>munim.</strong><small>THE VOICE-FIRST SHOPBOOK</small></div></div>
-    <nav aria-label="Workspace">
-      <button id="customer-tab" aria-pressed="true">Customer</button>
-      <button id="owner-tab" aria-pressed="false">Shopkeeper</button>
-    </nav>
-  </header>
-  <main>
-    <section class="hero">
-      <p id="shop" class="eyebrow">MUNIM GENERAL STORE</p>
-      <h1>Bolo, aur <em>hisaab</em> ho jaye.</h1>
-      <p id="hero-caption">Send a voice note to place an order with your local shop.</p>
-    </section>
-    <div class="layout" id="layout">
-      <section class="panel conversation" aria-labelledby="conversation-title">
-        <div class="panel-heading">
-          <div><span class="eyebrow" id="mode">VOICE COUNTER</span><h2 id="conversation-title">Your conversation</h2></div>
-          <label id="customer-label" hidden>Customer
-            <select id="person"><option value="sharma">Sharma ji</option><option value="meena">Meena</option><option value="arun">Arun</option></select>
-          </label>
-          <button class="plain" id="reset" type="button" title="Start a new conversation">New chat</button>
-        </div>
-        <form id="unlock" hidden><label>Owner access token <input id="token" type="password" autocomplete="off" required></label><button>Unlock</button></form>
-        <div id="messages" class="messages" role="log" aria-live="polite"></div>
-        <div id="actions" class="actions"></div>
-        <div class="controls">
-          <p id="status" role="status"></p>
-          <button id="record" class="record" hidden>● Record voice note</button>
-          <label id="upload-label" class="upload" hidden>Upload audio <input type="file" id="upload" accept="audio/*,video/webm,.ogg,.wav,.webm,.m4a"></label>
-          <label class="speech"><input id="speak" type="checkbox"> Speak replies</label>
-        </div>
-        <form id="manual" hidden>
-          <input id="text" aria-label="Demo transcript" maxlength="800" placeholder="Try a demo transcript…">
-          <button>Send</button>
-        </form>
-      </section>
-      <aside id="sample-panel" class="panel samples" hidden>
-        <span class="eyebrow">DEMO MODE</span>
-        <h2>Try a voice note</h2>
-        <p>Pick a sample to hear it and run its saved transcript.</p>
-        <div id="samples"></div>
-      </aside>
+<body data-section="orders">
+  <header class="topbar">
+    <div class="brand">
+      <strong lang="hi">मुनीम</strong>
+      <span><b>Munim</b><small id="shop-name">Bolo, aur hisaab ho jaye</small></span>
     </div>
-    <section id="dashboard" hidden aria-label="Shop dashboard"></section>
+    <nav id="sections" class="sections" aria-label="Main sections" hidden>
+      <a href="#orders" data-section="orders">Orders</a>
+      <a href="#shop" data-section="shop">Shop <span id="alert-count" class="badge" hidden></span></a>
+    </nav>
+    <div class="top-actions">
+      <span class="powered flow">Wispr Flow voice</span>
+      <span id="engine" class="powered engine"></span>
+      <button id="tour" class="tour" type="button" hidden>Play demo</button>
+      <button id="reset-demo" class="on-cover" type="button" hidden>Reset</button>
+    </div>
+  </header>
+  <div class="bazaar" aria-hidden="true"></div>
+
+  <main>
+    <form id="unlock" class="page auth" hidden>
+      <h1>Open the shop book</h1>
+      <p>Enter the shopkeeper access token to use live mode.</p>
+      <label>Access token<input id="token" type="password" autocomplete="off" required></label>
+      <button class="primary">Unlock shop</button>
+    </form>
+
+    <div id="app" hidden>
+      <nav id="shop-tabs" class="shop-tabs" aria-label="Shop sections" hidden>
+        <a href="#shop" data-view="shop">Shop desk</a>
+        <a href="#stock" data-view="stock">Stock</a>
+        <a href="#udhaar" data-view="udhaar">Udhaar</a>
+        <a href="#sales" data-view="sales">Sales</a>
+        <a href="#jobs" data-view="jobs">Job cards</a>
+      </nav>
+
+      <section id="view-orders" class="view counter">
+        <h1 class="sr-only">Order counter</h1>
+        <div class="page book">
+          <div class="customer-bar">
+            <label for="customer">Billing</label>
+            <select id="customer"></select>
+            <button id="add-customer" class="quiet" type="button">Add customer</button>
+            <button id="new-order" class="quiet" type="button">New order</button>
+          </div>
+          <form id="customer-form" class="customer-form" hidden>
+            <label>Full name<input id="customer-name" autocomplete="off" required maxlength="100" placeholder="e.g. Anita Rao"></label>
+            <label>Phone number<input id="customer-phone" type="tel" autocomplete="off" required minlength="7" maxlength="30" placeholder="e.g. 98765 43210"></label>
+            <div class="row"><button class="primary">Save and bill</button><button id="close-customer" class="quiet" type="button">Close</button></div>
+          </form>
+          <div id="desk-orders" class="desk"></div>
+        </div>
+
+        <aside class="side">
+          <section class="page">
+            <h2>Latest bills</h2>
+            <ul id="orders" class="entries"></ul>
+          </section>
+          <details class="page phrases" open>
+            <summary>What to say</summary>
+            <div id="chips-orders" class="phrase-list"></div>
+          </details>
+          <details class="page howto">
+            <summary>Set up Wispr Flow</summary>
+            <ol>
+              <li>Install the Wispr Flow app and sign in.</li>
+              <li>Click the message box on this page.</li>
+              <li>Hold your Flow shortcut (<kbd>Ctrl</kbd> + <kbd>Win</kbd> on Windows, <kbd>Fn</kbd> on Mac), speak, then release.</li>
+              <li>Add your product names to the Flow dictionary for better spellings.</li>
+            </ol>
+          </details>
+        </aside>
+      </section>
+
+      <section id="view-shop" class="view counter" hidden>
+        <h1 class="sr-only">Shop desk</h1>
+        <div class="page book">
+          <div class="desk-title"><h2>Shop desk</h2><p>Stock, prices, payments and questions</p></div>
+          <div id="desk-shop" class="desk"></div>
+        </div>
+        <aside class="side">
+          <section class="page">
+            <h2>The book today</h2>
+            <div id="glance" class="glance"></div>
+          </section>
+          <details class="page phrases" open>
+            <summary>What to say</summary>
+            <div id="chips-shop" class="phrase-list"></div>
+          </details>
+        </aside>
+      </section>
+
+      <section id="view-stock" class="view" hidden>
+        <header class="view-head"><h1>Stock</h1><input id="search" type="search" placeholder="Search products" aria-label="Search products"></header>
+        <div class="shelf">
+          <div id="restock"></div>
+          <div class="page table-page"><div id="inventory"></div></div>
+        </div>
+      </section>
+
+      <section id="view-udhaar" class="view" hidden>
+        <header class="view-head"><h1>Udhaar</h1>
+          <label class="inline">Reminder language
+            <select id="reminder-language"><option value="hi">Hinglish</option><option value="en">English</option></select>
+          </label>
+        </header>
+        <div id="dues" class="figures"></div>
+        <div id="ledger" class="page ledger"></div>
+      </section>
+
+      <section id="view-sales" class="view" hidden>
+        <header class="view-head"><h1>Sales</h1></header>
+        <div id="sales-tiles" class="figures"></div>
+        <div class="two">
+          <div class="page"><h2>Last 7 days</h2><div id="chart" class="chart"></div></div>
+          <div class="page"><h2>Top items</h2><ol id="top-items" class="ranked"></ol></div>
+        </div>
+      </section>
+
+      <section id="view-jobs" class="view" hidden>
+        <header class="view-head"><h1>Job cards</h1><button id="new-job" class="primary" type="button">New job card</button></header>
+        <div id="jobs" class="jobs"></div>
+      </section>
+    </div>
   </main>
-  <footer>Munim · Scaler × Wispr Flow</footer>
+  <p id="status" class="toast" role="status"></p>
+
+  <template id="desk-template">
+    <div class="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+    <div class="actions"></div>
+    <div class="suggest" aria-label="Things you can say next"></div>
+    <form class="composer">
+      <button class="mic" type="button" aria-label="Get ready to dictate with Wispr Flow">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4Zm7-4a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V20H8a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2h-3v-2.07A7 7 0 0 0 19 11Z"/></svg>
+      </button>
+      <div class="composer-main">
+        <label class="hint">Speak with Wispr Flow</label>
+        <div class="composer-row">
+          <input class="text" maxlength="800" autocomplete="off" enterkeyhint="send" placeholder="Your words appear here">
+          <button class="primary send">Send</button>
+        </div>
+        <div class="toggles">
+          <label><input class="auto-send" type="checkbox" checked> Send after dictation</label>
+          <label><input class="speak" type="checkbox" checked> Speak replies</label>
+          <span class="services"><span class="powered flow">Voice by Wispr Flow</span><span class="powered brain"></span></span>
+        </div>
+      </div>
+    </form>
+  </template>
 </body>
 </html>

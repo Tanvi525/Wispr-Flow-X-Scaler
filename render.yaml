@@ -1,0 +1,10 @@
+# Render blueprint for the public demo. It runs demo mode, so it needs no keys.
+services:
+  - type: web
+    name: munim-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: MUNIM_DEMO
+        value: "1"

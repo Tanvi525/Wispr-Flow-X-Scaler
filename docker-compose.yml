@@ -2,17 +2,29 @@ services:
   app:
     build: .
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${MUNIM_BIND:-127.0.0.1}:${MUNIM_PORT:-8000}:8000"
     env_file:
       - path: .env
         required: false
+    environment:
+      # Inside the container the key file always appears here, whatever its path on your machine.
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/munim-vertex.json
+      PORT: "8000"
     volumes:
       - munim-data:/app/data
+      # Demo mode mounts an empty placeholder, so `docker compose up` works with no keys.
+      - type: bind
+        source: ${GOOGLE_APPLICATION_CREDENTIALS:-./docker/no-credentials.json}
+        target: /run/secrets/munim-vertex.json
+        read_only: true
+        bind:
+          create_host_path: false
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
       interval: 20s
       timeout: 4s
       retries: 3
+      start_period: 10s
 volumes:
   munim-data:
