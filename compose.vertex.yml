@@ -1,3 +1,4 @@
+# Live Gemini on Vertex AI: docker compose -f docker-compose.yml -f compose.vertex.yml up --build -d
 services:
   app:
     environment:

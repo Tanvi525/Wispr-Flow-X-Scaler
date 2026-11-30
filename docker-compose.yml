@@ -1,0 +1,29 @@
+# Start with: docker compose up --build   then open http://localhost:8000
+# Runs in demo mode with no keys or .env file. See .env.example for live settings.
+services:
+  app:
+    build: ./Munim
+    ports:
+      - "8000:8000"
+    environment:
+      MUNIM_DEMO: ${MUNIM_DEMO:-1}
+      MUNIM_INPUT_MODE: ${MUNIM_INPUT_MODE:-desktop}
+      MUNIM_SHOP_NAME: ${MUNIM_SHOP_NAME:-Munim General Store}
+      MUNIM_OWNER_LANGUAGE: ${MUNIM_OWNER_LANGUAGE:-hi}
+      MUNIM_UPI_ID: ${MUNIM_UPI_ID:-}
+      MUNIM_SUPPLIER_PHONE: ${MUNIM_SUPPLIER_PHONE:-}
+      MUNIM_OWNER_TOKEN: ${MUNIM_OWNER_TOKEN:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      WISPR_API_KEY: ${WISPR_API_KEY:-}
+      WISPR_LANGUAGES: ${WISPR_LANGUAGES:-}
+      GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-}
+    volumes:
+      - munim-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 20s
+      timeout: 4s
+      retries: 3
+volumes:
+  munim-data:
