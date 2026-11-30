@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#14213b">
   <link rel="icon" href="data:,">
   <title>Munim | Order counter</title>
-  <link rel="stylesheet" href="/assets/style.css?v=counter-3">
-  <script src="/assets/app.js?v=counter-3" defer></script>
+  <link rel="stylesheet" href="/assets/style.css?v=inbox-1">
+  <script src="/assets/app.js?v=inbox-1" defer></script>
 </head>
-<body>
+<body data-role="owner">
   <header class="site-header">
     <div class="brand"><span class="mark" aria-hidden="true">मु</span><strong>Munim</strong><span id="shop"></span></div>
-    <span id="engine" class="engine"></span>
+    <nav class="header-links"><a href="/order" target="_blank" rel="noopener">Customer ordering page ↗</a><span id="engine" class="engine"></span></nav>
   </header>
   <main>
     <header class="page-heading">
@@ -51,6 +51,7 @@
           </div>
           <div id="messages" class="messages" role="log" aria-live="polite"></div>
           <div id="draft" hidden></div>
+          <p id="waiting" class="waiting" hidden>Waiting for the shop to accept…</p>
           <div id="actions" class="actions"></div>
           <form id="dictation" hidden>
             <label for="text">Type or use your Wispr Flow shortcut</label>

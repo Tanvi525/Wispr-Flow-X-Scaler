@@ -19,7 +19,8 @@ class Workflows(unittest.TestCase):
         }))
         self.client = self.enterContext(TestClient(app))
 
-    def session(self, role="customer"):
+    def session(self, role="owner"):
+        """A shop-counter conversation for Sharma ji, or a remote customer when role="customer"."""
         result = self.client.post("/api/sessions", json={"role": role})
         self.assertEqual(result.status_code, 201)
         return result.json()["id"]
@@ -57,7 +58,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual(self.turn(session, sample="repeat")["total"], 84200)
 
     def test_customer_cannot_post_ledger(self):
-        result = self.turn(self.session(), sample="payment")
+        result = self.turn(self.session("customer"), sample="payment")
         self.assertNotIn("actions", result)
         self.assertEqual(self.dashboard()["customers"][-1]["balance"], 170000)
 
@@ -143,7 +144,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual(self.item("sugar")["stock"], 70000)
 
     def test_two_blank_turns_offer_a_tappable_order(self):
-        session = self.session()
+        session = self.session("customer")
         self.assertNotIn("actions", self.turn(session))
         self.assertIn("ghee", self.turn(session)["actions"])
         self.assertIn("500 g", self.turn(session, action="ghee")["actions"])
@@ -200,6 +201,54 @@ class Workflows(unittest.TestCase):
         self.assertIn("25 kg", reply["reply"])
         self.assertEqual(reply["actions"], ["confirm", "cancel"])
         self.assertEqual(self.turn(session, action="confirm")["bill"]["total"], 9200)
+
+    def remote_customer(self, name="Kavya", phone="9123456780"):
+        result = self.client.post("/api/sessions", json={
+            "role": "customer", "contact": {"name": name, "phone": phone}})
+        self.assertEqual(result.status_code, 201, result.text)
+        return result.json()["id"]
+
+    def test_voice_note_waits_for_shopkeeper_then_bill_returns(self):
+        customer = self.remote_customer()
+        self.assertIn("500 g", self.turn(customer, sample="order")["actions"])
+        self.assertEqual(self.turn(customer, sample="size")["total"], 84200)
+        sent = self.turn(customer, sample="yes")
+        self.assertIn("dukaan ko bhej diya", sent["reply"])
+        self.assertNotIn("bill", sent)
+        self.assertEqual(self.item("atta")["stock"], 25000)
+        inbox = self.dashboard()["inbox"]
+        self.assertEqual((inbox[0]["customer"], inbox[0]["status"], inbox[0]["total"]), ("Kavya", "pending", 84200))
+        self.assertEqual(inbox[0]["heard"], ["Bhaiya 2 kilo aata aur ghee bhej do", "1 kilo"])
+        self.assertEqual(self.client.get(f"/api/sessions/{customer}/requests").json()[0]["status"], "pending")
+        accepted = self.client.post(f"/api/owner/requests/{inbox[0]['id']}", json={"decision": "accept"})
+        self.assertEqual(accepted.json()["bill"]["total"], 84200)
+        self.assertEqual(self.item("atta")["stock"], 23000)
+        mine = self.client.get(f"/api/sessions/{customer}/requests").json()[0]
+        self.assertEqual((mine["status"], mine["bill"]["total"], mine["bill"]["customer"]), ("accepted", 84200, "Kavya"))
+        self.assertIn("ho gaya", mine["reply"])
+        again = self.client.post(f"/api/owner/requests/{inbox[0]['id']}", json={"decision": "accept"})
+        self.assertEqual(again.status_code, 409)
+        self.assertEqual(self.item("atta")["stock"], 23000)
+
+    def test_declined_or_short_requests_move_no_stock(self):
+        customer = self.remote_customer()
+        self.turn(customer, text="5 kilo ghee")
+        self.turn(customer, action="confirm")
+        request_id = self.dashboard()["inbox"][0]["id"]
+        counter = self.session()
+        self.turn(counter, text="4 kilo ghee")
+        self.turn(counter, action="confirm")
+        self.assertIn("only 4 kg of Ghee left", self.dashboard()["inbox"][0]["problems"])
+        short = self.client.post(f"/api/owner/requests/{request_id}", json={"decision": "accept"})
+        self.assertEqual(short.status_code, 409)
+        self.assertEqual(self.item("ghee")["stock"], 4000)
+        self.client.post(f"/api/owner/requests/{request_id}", json={"decision": "decline", "note": "Out of ghee"})
+        mine = self.client.get(f"/api/sessions/{customer}/requests").json()[0]
+        self.assertEqual((mine["status"], mine["note"]), ("declined", "Out of ghee"))
+
+    def test_customer_can_only_ask_own_balance(self):
+        customer = self.remote_customer()
+        self.assertIn("Kavya ka koi baaki nahi", self.turn(customer, text="Sharma ji ka balance kitna hai")["reply"])
 
     def test_own_balance_at_counter(self):
         session = self.contact_session()

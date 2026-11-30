@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14213b">
+  <link rel="icon" href="data:,">
+  <title>Munim | Order by voice</title>
+  <link rel="stylesheet" href="/assets/style.css?v=inbox-1">
+  <script src="/assets/app.js?v=inbox-1" defer></script>
+</head>
+<body data-role="customer" class="customer-page">
+  <header class="site-header">
+    <div class="brand"><span class="mark" aria-hidden="true">मु</span><strong>Munim</strong><span id="shop"></span></div>
+    <span id="engine" class="engine"></span>
+  </header>
+  <main>
+    <header class="page-heading">
+      <div><h1>Order by voice</h1><p>Bolo, aur saaman ghar aa jaye. Speak in any language.</p></div>
+      <button id="reset" class="secondary" type="button" hidden>New order</button>
+    </header>
+    <p id="status" class="status" role="status"></p>
+    <div id="workspace" class="workspace single">
+      <div class="checkout">
+        <section class="panel block" aria-labelledby="customer-title">
+          <h2 id="customer-title">Your details</h2>
+          <form id="customer">
+            <div class="fields">
+              <label>Name<input id="customer-name" autocomplete="name" required maxlength="100" placeholder="e.g. Kavya"></label>
+              <label>Phone number<input id="customer-phone" type="tel" autocomplete="tel" required minlength="7" maxlength="30" placeholder="e.g. 98765 43210"></label>
+            </div>
+            <div class="form-actions"><button>Start ordering</button></div>
+          </form>
+          <div id="contact-card" class="contact-card" hidden><strong id="contact-name"></strong><span id="contact-phone"></span></div>
+        </section>
+        <section class="panel block voice" id="voice" aria-labelledby="conversation-title" hidden>
+          <div class="voice-heading"><h2 id="conversation-title">Your voice note</h2><p id="processed" aria-live="polite"></p></div>
+          <div class="controls" id="controls">
+            <button id="record" class="record" type="button" aria-pressed="false" hidden><span class="mic-dot" aria-hidden="true"></span><span id="record-label">Start listening</span></button>
+            <p id="mic-status" role="status" hidden></p>
+            <meter id="mic-level" min="0" max="1" value="0" aria-label="Microphone level" hidden></meter>
+          </div>
+          <div class="voice-options">
+            <label id="upload-label" hidden>Upload a voice note <input type="file" id="upload" accept="audio/*,video/webm,.ogg,.wav,.webm,.m4a,.opus"></label>
+            <label class="speech"><input id="speak" type="checkbox"> Speak replies</label>
+          </div>
+          <div id="messages" class="messages" role="log" aria-live="polite"></div>
+          <div id="draft" hidden></div>
+          <p id="waiting" class="waiting" hidden>Waiting for the shop to accept…</p>
+          <div id="actions" class="actions"></div>
+          <form id="dictation" hidden>
+            <label for="text">Type or use your Wispr Flow shortcut</label>
+            <div class="dictation-input">
+              <input id="text" maxlength="800" placeholder="e.g. Bhaiya 2 kilo aata bhej do">
+              <button>Send</button>
+            </div>
+          </form>
+        </section>
+        <aside id="sample-panel" class="panel block" hidden>
+          <h2>Try these voice notes</h2>
+          <div id="samples" class="samples"></div>
+        </aside>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

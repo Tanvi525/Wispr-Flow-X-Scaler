@@ -26,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .audio import normalize, transcribe
 from .db import catalog, connection, initialize
-from .logic import advance, alerts, outcome, sales
+from .logic import advance, alerts, order_bill, order_placed, outcome, place_order, refresh_bill_qr, reprice, sales
 from .nlu import aliases, gemini, local_parse
 
 load_dotenv()
@@ -57,8 +57,7 @@ def input_mode():
 
 
 def settings():
-    return (os.getenv("MUNIM_SHOP_NAME", "Munim General Store"),
-            "" if demo() else os.getenv("MUNIM_UPI_ID", "").strip())
+    return os.getenv("MUNIM_SHOP_NAME", "Munim General Store"), os.getenv("MUNIM_UPI_ID", "").strip()
 
 
 def refresh_alerts(db):
@@ -131,6 +130,11 @@ class SessionInput(BaseModel):
     contact: ContactInput | None = None
 
 
+class DecisionInput(BaseModel):
+    decision: Literal["accept", "decline"]
+    note: str = Field(default="", max_length=200)
+
+
 class TurnInput(BaseModel):
     request_id: UUID
     text: str = Field(default="", max_length=800)
@@ -187,8 +191,6 @@ def new_session(body: SessionInput, x_owner_token: str | None = Header(default=N
     customer = body.customer
     contact = None
     if body.contact:
-        if body.role != "owner":
-            raise HTTPException(403, "Unlock the shop to register a customer.")
         name = " ".join(body.contact.name.split())
         phone = re.sub(r"[ ()\-]", "", body.contact.phone)
         if re.fullmatch(r"[0-9]{10}", phone):
@@ -256,8 +258,8 @@ async def handle_turn(request, session_id, request_id, text, *, action=False, wa
             new_pending, result = advance(db, session, active, parsed, text, fresh_items, *settings())
         result["transcript"] = text
         result["processed_by"] = processed_by
-        if result.get("bill") and result["bill"]["upi"]:
-            result["bill"]["qr"] = f'/api/sessions/{session_id}/bills/{result["bill"]["id"]}/qr'
+        if result.get("bill"):
+            refresh_bill_qr(result["bill"], session_id)
         db.execute("UPDATE sessions SET pending=?,touched=CURRENT_TIMESTAMP WHERE id=?",
                    (json.dumps(new_pending) if new_pending else None, session_id))
         db.execute("INSERT INTO turns VALUES(?,?,?)", (session_id, request_id, json.dumps(result)))
@@ -326,6 +328,61 @@ async def audio(session_id: str, request_id: UUID, request: Request):
     return await handle_turn(request, session_id, str(request_id), text)
 
 
+def request_view(row, items):
+    lines, problems = reprice(json.loads(row["lines"]), items)
+    view = {key: row[key] for key in ("id", "status", "language", "note", "created", "order_id")}
+    view.update(lines=lines, total=sum(line["subtotal"] for line in lines), problems=problems,
+                heard=json.loads(row["heard"] or "[]"))
+    return view
+
+
+@app.get("/api/sessions/{session_id}/requests")
+def my_requests(session_id: str):
+    shop, upi = settings()
+    with connection() as db:
+        get_session(db, session_id)
+        items = catalog(db)
+        rows = db.execute("SELECT * FROM requests WHERE session=? ORDER BY id DESC LIMIT 10", (session_id,)).fetchall()
+        result = []
+        for row in rows:
+            view = request_view(row, items)
+            if row["order_id"]:
+                view["bill"] = order_bill(db, row["order_id"], shop, upi)
+                refresh_bill_qr(view["bill"], session_id)
+                view["reply"] = order_placed(row["order_id"], view["bill"]["total"], row["language"])
+            result.append(view)
+    return result
+
+
+@app.post("/api/owner/requests/{request_id}")
+def decide(request_id: int, body: DecisionInput, x_owner_token: str | None = Header(default=None)):
+    authorize_owner(x_owner_token)
+    shop, upi = settings()
+    with connection(write=True) as db:
+        row = db.execute("SELECT * FROM requests WHERE id=?", (request_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Order request not found.")
+        if row["status"] != "pending":
+            raise HTTPException(409, f"This order was already {row['status']}.")
+        if body.decision == "decline":
+            db.execute("UPDATE requests SET status='declined', note=?, decided=CURRENT_TIMESTAMP WHERE id=?",
+                       (body.note.strip() or None, request_id))
+            return {"status": "declined"}
+        lines, problems = reprice(json.loads(row["lines"]), catalog(db))
+        if any("left" in problem or "no longer" in problem for problem in problems):
+            raise HTTPException(409, "Can't accept: " + "; ".join(problems) + ". Decline it or call the customer.")
+        receipt = place_order(db, row["customer"], lines, shop, upi)
+        db.execute("UPDATE requests SET status='accepted', order_id=?, decided=CURRENT_TIMESTAMP WHERE id=?",
+                   (receipt["id"], request_id))
+        refresh_alerts(db)
+    return {"status": "accepted", "bill": receipt}
+
+
+@app.get("/order", include_in_schema=False)
+def customer_page():
+    return FileResponse(STATIC / "customer.html", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/api/sessions/{session_id}/bills/{order_id}/qr")
 def qr(session_id: str, order_id: int):
     from .logic import bill
@@ -359,5 +416,14 @@ def owner(x_owner_token: str | None = Header(default=None)):
             ORDER BY orders.id DESC LIMIT 15""")]
         jobs = [dict(row) for row in db.execute("SELECT * FROM jobs ORDER BY id DESC LIMIT 15")]
         stored_alerts = [json.loads(row["detail"]) for row in db.execute("SELECT detail FROM alerts ORDER BY kind,item")]
+        shop_items = catalog(db)
+        inbox = []
+        for row in db.execute("""SELECT requests.*, customers.name, customers.phone FROM requests
+                                 JOIN customers ON customers.id=customer
+                                 WHERE status='pending' OR decided >= datetime('now','-1 day')
+                                 ORDER BY status='pending' DESC, requests.id DESC LIMIT 20"""):
+            view = request_view(row, shop_items)
+            view.update(customer=row["name"], phone=row["phone"])
+            inbox.append(view)
         return {"items": items, "customers": customers, "orders": orders, "jobs": jobs,
-                "alerts": stored_alerts, "sales": sales(db)}
+                "alerts": stored_alerts, "sales": sales(db), "inbox": inbox}

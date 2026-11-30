@@ -1,8 +1,10 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+const role = document.body.dataset.role || "owner";
 const currencies = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const money = (paise) => currencies.format(paise / 100);
+const languageNames = { en: "English", hi: "Hindi", ta: "Tamil", mr: "Marathi" };
 const demoTitles = {
   order: "Start an order", size: "Answer the size question", yes: "Confirm the draft",
   repeat: "Repeat the last order", large: "Check an unusual quantity", payment: "Record a payment",
@@ -10,9 +12,13 @@ const demoTitles = {
   stock: "Receive inventory", job: "Create a garage job card",
   balance: "Ask a customer’s balance", check: "Check stock of an item",
 };
-const samples = ["order", "size", "yes", "payment", "balance", "check", "sales", "restock", "price", "stock", "repeat", "job", "large"];
-let config, session, contact, recorder, recordingTimeout, busy = false, unlocked = false;
+const samples = role === "customer"
+  ? ["order", "size", "yes", "repeat"]
+  : ["order", "size", "yes", "payment", "balance", "check", "sales", "restock", "price", "stock", "repeat", "job", "large"];
+let config, session, contact, recorder, recordingTimeout, busy = false, unlocked = role === "customer";
 let token = "";
+let seenRequests = new Set();
+const settled = new Set();
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -39,10 +45,13 @@ function speak(text, lang = "en") {
   speechSynthesis.speak(utterance);
 }
 
+function scrollLog() {
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
 function message(text, fromYou = false) {
-  const log = $("messages");
-  log.append(node("p", text, fromYou ? "message you" : "message"));
-  log.scrollTop = log.scrollHeight;
+  $("messages").append(node("p", text, fromYou ? "message you" : "message"));
+  scrollLog();
 }
 
 function table(headers, rows) {
@@ -67,7 +76,7 @@ function receipt(bill) {
   if (bill.customer_phone) card.append(node("p", bill.customer_phone));
   card.append(table(["Item", "Quantity", "Subtotal"], bill.lines.map(
     (line) => [line.name, line.quantity, money(line.subtotal)])));
-  card.append(node("p", "Total " + money(bill.total)));
+  card.append(node("p", "Total " + money(bill.total), "total"));
   if (bill.upi && bill.qr) {
     const link = node("a", "Pay with UPI");
     link.href = bill.upi;
@@ -77,19 +86,75 @@ function receipt(bill) {
     card.append(link, qr);
   }
   $("messages").append(card);
-  $("messages").scrollTop = $("messages").scrollHeight;
+  scrollLog();
 }
 
-function panel(title, content) {
-  const section = node("article", undefined, "panel");
+function panel(title, content, className) {
+  const section = node("article", undefined, "panel" + (className ? " " + className : ""));
   section.append(node("h2", title), content);
   return section;
 }
 
+function inboxCard(request) {
+  const card = node("div", undefined, "request " + request.status);
+  const heading = node("div", undefined, "request-heading");
+  heading.append(node("strong", request.customer + (request.phone ? " · " + request.phone : "")),
+    node("span", languageNames[request.language] || request.language, "badge"));
+  card.append(heading);
+  if (request.heard.length) {
+    const quote = node("blockquote");
+    quote.append(...request.heard.map((text) => node("p", "“" + text + "”")));
+    card.append(quote);
+  }
+  card.append(table(["Item", "Qty", "Subtotal"], request.lines.map(
+    (line) => [line.name, line.quantity, money(line.subtotal)])));
+  card.append(node("p", "Total " + money(request.total), "total"));
+  for (const problem of request.problems) card.append(node("p", "⚠ " + problem, "warning"));
+  if (request.status !== "pending") {
+    card.append(node("p", request.status === "accepted"
+      ? "Accepted · bill #" + request.order_id + " sent" : "Declined" + (request.note ? ": " + request.note : ""), "decided"));
+    return card;
+  }
+  const actions = node("div", undefined, "form-actions");
+  const accept = node("button", "Accept & send bill");
+  accept.type = "button";
+  accept.addEventListener("click", () => decide(request.id, "accept"));
+  const reason = node("input");
+  reason.placeholder = "Reason (optional)";
+  reason.maxLength = 200;
+  reason.setAttribute("aria-label", "Reason for declining");
+  const decline = node("button", "Decline", "secondary");
+  decline.type = "button";
+  decline.addEventListener("click", () => decide(request.id, "decline", reason.value));
+  actions.append(accept, reason, decline);
+  card.append(actions);
+  return card;
+}
+
+async function decide(id, decision, note = "") {
+  await run(async () => {
+    await api("/api/owner/requests/" + id, {
+      method: "POST", headers: { "Content-Type": "application/json", ...ownerHeaders() },
+      body: JSON.stringify({ decision, note }),
+    });
+    await dashboard();
+  }, decision === "accept" ? "Sending the bill…" : "Declining…");
+}
+
 async function dashboard() {
-  const { items, customers, orders, jobs, alerts, sales } = await api("/api/owner", { headers: ownerHeaders() });
+  const { items, customers, orders, jobs, alerts, sales, inbox } = await api("/api/owner", { headers: ownerHeaders() });
+  const pending = inbox.filter((request) => request.status === "pending");
+  const fresh = pending.filter((request) => !seenRequests.has(request.id));
+  if (fresh.length && seenRequests.size && $("speak").checked) {
+    speak(fresh.length === 1 ? "Naya order aaya, " + fresh[0].customer : fresh.length + " naye order aaye", "hi");
+  }
+  seenRequests = new Set([...seenRequests, ...inbox.map((request) => request.id), 0]);
+  const inboxBody = node("div", undefined, "inbox");
+  if (inbox.length) inboxBody.append(...inbox.map(inboxCard));
+  else inboxBody.append(node("p", "No voice orders yet. Customers can order at /order.", "empty"));
   const aside = $("dashboard");
   aside.replaceChildren(
+    panel("Voice order inbox" + (pending.length ? " (" + pending.length + ")" : ""), inboxBody, "inbox-panel"),
     panel("Shop activity", table(["Last 7 days", "Value"], [
       ["Orders", sales.orders], ["Sales", money(sales.current)], ["Previous 7 days", money(sales.previous)],
       ["Top items", sales.top.map((item) => item.name).join(", ") || "—"],
@@ -105,6 +170,30 @@ async function dashboard() {
     panel("Garage job cards", table(["Vehicle", "Complaint", "Estimate"], jobs.map(
       (job) => [job.vehicle, job.complaint, money(job.estimate)]))),
   );
+}
+
+async function checkRequests() {
+  const requests = await api("/api/sessions/" + session + "/requests");
+  for (const request of requests.slice().reverse()) {
+    if (request.status === "pending" || settled.has(request.id)) continue;
+    settled.add(request.id);
+    if (request.status === "accepted") {
+      message(request.reply);
+      receipt(request.bill);
+      if ($("speak").checked) speak(request.reply, request.language);
+    } else {
+      message("The shop couldn’t accept this order" + (request.note ? ": " + request.note : ".") + " You can send a new voice note.");
+    }
+  }
+  $("waiting").hidden = !requests.some((request) => request.status === "pending");
+}
+
+function poll() {
+  setInterval(() => {
+    if (busy || recorder || document.hidden) return;
+    if (role === "owner" && unlocked) dashboard().catch(() => {});
+    if (role === "customer" && session) checkRequests().catch(() => {});
+  }, 3000);
 }
 
 function syncControls() {
@@ -169,32 +258,40 @@ async function send(payload, sampleVoice) {
       $("actions").append(button);
     }
     if (result.bill) receipt(result.bill);
-    await dashboard();
+    if (result.request) $("waiting").hidden = false;
+    if (role === "owner") await dashboard();
   }, "Processing…");
+}
+
+function show(id, visible) {
+  const element = $(id);
+  if (element) element.hidden = !visible;
 }
 
 function renderWorkspace() {
   const started = Boolean(session);
   const desktop = config.input_mode === "desktop";
   const hasMic = window.MediaRecorder && navigator.mediaDevices?.getUserMedia;
-  $("unlock").hidden = config.demo || unlocked;
-  $("workspace").hidden = !unlocked;
-  $("reset").hidden = !started;
-  $("customer").hidden = Boolean(contact);
-  $("tools").hidden = started || config.demo;
-  $("contact-card").hidden = !contact;
+  // In desktop mode the microphone goes to Gemini, which is reserved for the shopkeeper.
+  const micAllowed = !config.demo && (role === "owner" || !desktop);
+  show("unlock", !config.demo && !unlocked);
+  show("workspace", unlocked);
+  show("reset", started);
+  show("customer", !contact);
+  show("tools", !started && !config.demo);
+  show("contact-card", Boolean(contact));
   $("contact-name").textContent = contact?.name || "";
   $("contact-phone").textContent = contact?.phone || "";
-  $("voice").hidden = !started;
-  $("conversation-title").textContent = contact ? "Voice order" : "Shop tools";
-  $("dictation").hidden = !desktop || !started;
-  $("record").hidden = !started || config.demo || !hasMic;
-  $("mic-status").hidden = !started || config.demo;
+  show("voice", started);
+  if (role === "owner") $("conversation-title").textContent = contact ? "Voice order" : "Shop tools";
+  show("dictation", desktop && started);
+  show("record", started && micAllowed && hasMic);
+  show("mic-status", started && micAllowed);
   $("mic-status").textContent = hasMic
     ? "Audio processed by " + config.microphone_provider + "."
     : "Microphone unavailable in this browser. You can upload audio.";
-  $("upload-label").hidden = !started || config.demo;
-  $("sample-panel").hidden = !config.demo || !started;
+  show("upload-label", started && micAllowed);
+  show("sample-panel", config.demo && started);
 }
 
 function renderSamples() {
@@ -209,15 +306,20 @@ function renderSamples() {
   }
 }
 
-function resetOrder() {
-  session = null;
-  contact = null;
-  $("customer").reset();
+function clearConversation() {
   $("messages").replaceChildren();
   $("actions").replaceChildren();
   $("draft").replaceChildren();
   $("draft").hidden = true;
   $("processed").textContent = "";
+  $("waiting").hidden = true;
+}
+
+function resetOrder() {
+  session = null;
+  contact = null;
+  $("customer").reset();
+  clearConversation();
   $("text").value = "";
   $("status").textContent = "";
   renderWorkspace();
@@ -229,18 +331,18 @@ async function start(details = null) {
     if (!unlocked) return;
     const result = await api("/api/sessions", {
       method: "POST", headers: { "Content-Type": "application/json", ...ownerHeaders() },
-      body: JSON.stringify({ role: "owner", customer: null, contact: details }),
+      body: JSON.stringify({ role, customer: null, contact: details }),
     });
     session = result.id;
     contact = result.contact;
-    $("messages").replaceChildren();
-    $("actions").replaceChildren();
-    $("draft").replaceChildren();
-    $("draft").hidden = true;
-    $("processed").textContent = "";
+    clearConversation();
     renderWorkspace();
-    message(contact ? "Say the products and quantities for " + contact.name + "." : "Ask about stock, balances, or sales.");
-    await dashboard();
+    if (role === "customer") {
+      message("Namaste " + contact.name + "! Send a voice note with what you need, like you would on WhatsApp.");
+    } else {
+      message(contact ? "Say the products and quantities for " + contact.name + "." : "Ask about stock, balances, or sales.");
+      await dashboard();
+    }
   }, "Opening conversation…");
 }
 
@@ -342,12 +444,12 @@ async function initialize() {
   $("shop").textContent = config.shop;
   $("engine").textContent = config.demo ? "Demo mode" : "Vertex AI · " + config.gemini_model;
   renderSamples();
-  $("reset").addEventListener("click", resetOrder);
+  $("reset")?.addEventListener("click", resetOrder);
   $("customer").addEventListener("submit", (event) => {
     event.preventDefault();
     start({ name: $("customer-name").value.trim(), phone: $("customer-phone").value.trim() });
   });
-  $("tools").addEventListener("click", () => start());
+  $("tools")?.addEventListener("click", () => start());
   $("record").addEventListener("click", record);
   $("upload").addEventListener("change", () => {
     const file = $("upload").files[0];
@@ -371,14 +473,15 @@ async function initialize() {
       $("customer-name").focus();
     }, "Opening shop…");
   }
-  $("unlock").addEventListener("submit", (event) => {
+  $("unlock")?.addEventListener("submit", (event) => {
     event.preventDefault();
     token = $("token").value;
     $("token").value = "";
     unlock();
   });
   renderWorkspace();
-  if (config.demo) await unlock();
+  poll();
+  if (role === "owner" && config.demo) await unlock();
 }
 
 initialize().catch((error) => { $("status").textContent = error.message; });

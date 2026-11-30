@@ -61,7 +61,12 @@ class LiveContract(unittest.TestCase):
                 return reply.json()
 
             self.assertEqual(dictate("2 kilo aata.")["total"], 9200)
-            self.assertEqual(dictate("Haan.")["bill"]["total"], 9200)
+            self.assertIn("request", dictate("Haan."))
+            pending = client.get("/api/owner", headers={"X-Owner-Token": "placeholder-32-character-token"})
+            request_id = pending.json()["inbox"][0]["id"]
+            accepted = client.post(f"/api/owner/requests/{request_id}", json={"decision": "accept"},
+                                   headers={"X-Owner-Token": "placeholder-32-character-token"})
+            self.assertEqual(accepted.json()["bill"]["total"], 9200)
             extract.assert_awaited_once()
             self.assertEqual(extract.call_args.args[2], "2 kilo aata.")
 
@@ -160,7 +165,11 @@ class LiveContract(unittest.TestCase):
                     return result.json()
 
                 self.assertEqual(send()["total"], 9200)
-                bill = send()["bill"]
+                self.assertIn("request", send())
+                token = {"X-Owner-Token": "placeholder-32-character-token"}
+                self.assertEqual(client.post("/api/owner/requests/1", json={"decision": "accept"}).status_code, 401)
+                client.post("/api/owner/requests/1", json={"decision": "accept"}, headers=token)
+                bill = client.get(f"/api/sessions/{session}/requests").json()[0]["bill"]
                 self.assertEqual(bill["customer"], "Guest")
                 self.assertTrue(bill["upi"].startswith("upi://pay?"))
                 self.assertIn("am=92.00", bill["upi"])

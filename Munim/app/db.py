@@ -59,6 +59,12 @@ CREATE TABLE IF NOT EXISTS jobs (
  id INTEGER PRIMARY KEY, customer TEXT REFERENCES customers, vehicle TEXT, complaint TEXT,
  estimate INTEGER, created TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS requests (
+ id INTEGER PRIMARY KEY, session TEXT, customer TEXT REFERENCES customers, lines TEXT NOT NULL,
+ total INTEGER, language TEXT, heard TEXT, status TEXT NOT NULL DEFAULT 'pending', order_id INTEGER,
+ note TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP, decided TEXT
+);
+CREATE INDEX IF NOT EXISTS requests_status ON requests(status, id);
 CREATE INDEX IF NOT EXISTS orders_customer ON orders(customer,id DESC);
 CREATE INDEX IF NOT EXISTS orders_created ON orders(created);
 CREATE INDEX IF NOT EXISTS ledger_customer ON ledger(customer);
@@ -89,8 +95,11 @@ def initialize():
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
     with connection(write=True) as db:
-        if "phone" not in {row["name"] for row in db.execute("PRAGMA table_info(customers)")}:
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(customers)")}
+        if "phone" not in columns:
             db.execute("ALTER TABLE customers ADD COLUMN phone TEXT")
+        if "language" not in columns:
+            db.execute("ALTER TABLE customers ADD COLUMN language TEXT")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS customer_phone ON customers(phone) WHERE phone IS NOT NULL")
         seeded = db.execute("SELECT 1 FROM items LIMIT 1").fetchone()
         db.executemany(

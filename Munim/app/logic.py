@@ -1,3 +1,4 @@
+import json
 import re
 import unicodedata
 from difflib import SequenceMatcher
@@ -75,6 +76,11 @@ def bill(order_id, customer, lines, shop, upi):
         "pa": upi, "pn": shop, "am": f"{total / 100:.2f}", "cu": "INR", "tn": f"Munim {order_id}",
     }) if upi and total else None
     return dict(id=order_id, customer=customer, lines=lines, total=total, upi=url)
+
+
+def refresh_bill_qr(receipt, session_id):
+    if receipt.get("upi"):
+        receipt["qr"] = f'/api/sessions/{session_id}/bills/{receipt["id"]}/qr'
 
 
 def outcome(text, language="en", **extra):
@@ -161,25 +167,84 @@ def order_lines(parsed, items):
     return result
 
 
+def order_placed(order_id, total, language):
+    return {
+        "hi": f"Order {order_id} ho gaya. Kul {total / 100:g} rupaye.",
+        "ta": f"ஆர்டர் {order_id} உறுதியானது. மொத்தம் {money(total)}.",
+        "mr": f"ऑर्डर {order_id} निश्चित झाली. एकूण {money(total)}.",
+    }.get(language, f"Order #{order_id} confirmed. Total {money(total)}.")
+
+
+def place_order(db, customer_id, lines, shop, upi):
+    """Write the order and decrement stock. Callers must have checked stock and prices."""
+    total = sum(row["subtotal"] for row in lines)
+    customer = db.execute("SELECT name,phone FROM customers WHERE id=?", (customer_id,)).fetchone()
+    order_id = db.execute("INSERT INTO orders(customer,total) VALUES(?,?)", (customer_id, total)).lastrowid
+    for row in lines:
+        db.execute("UPDATE items SET stock=stock-? WHERE id=?", (row["qty"], row["item"]))
+        db.execute("INSERT INTO order_items VALUES(?,?,?,?)", (order_id, row["item"], row["qty"], row["price"]))
+    receipt = bill(order_id, customer["name"], lines, shop, upi)
+    receipt["customer_phone"] = customer["phone"]
+    return receipt
+
+
+def order_bill(db, order_id, shop, upi):
+    """Rebuild the receipt for a saved order."""
+    order = db.execute("""SELECT orders.total, name, phone FROM orders JOIN customers ON customers.id=customer
+                          WHERE orders.id=?""", (order_id,)).fetchone()
+    lines = [dict(item=row["item"], name=row["name"], qty=row["qty"], price=row["price"],
+                  quantity=show_qty(row["qty"], row["unit"]), subtotal=line_total(row["qty"], row["price"]))
+             for row in db.execute("""SELECT item, name, unit, qty, order_items.price FROM order_items
+                                      JOIN items ON items.id=item WHERE order_id=?""", (order_id,))]
+    receipt = bill(order_id, order["name"], lines, shop, upi)
+    receipt["customer_phone"] = order["phone"]
+    return receipt
+
+
+def reprice(lines, items):
+    """Current prices and stock for requested lines, plus anything the shop must resolve first."""
+    current, problems = [], []
+    for row in lines:
+        item = items.get(row["item"])
+        if item is None:
+            problems.append(f'{row["name"]} is no longer sold')
+            continue
+        current.append({**row, "price": item["price"], "subtotal": line_total(row["qty"], item["price"])})
+        if row["qty"] > item["stock"]:
+            problems.append(f'only {show_qty(item["stock"], item["unit"])} of {item["name"]} left')
+        elif item["price"] != row["price"]:
+            problems.append(f'{item["name"]} price changed to {money(item["price"])}')
+    return current, problems
+
+
+def heard(db, session_id):
+    """What the customer said in this conversation, for the shopkeeper's inbox."""
+    said = [json.loads(row["response"]).get("transcript", "") for row in db.execute(
+        "SELECT response FROM turns WHERE session=? ORDER BY rowid DESC LIMIT 8", (session_id,))]
+    return [text for text in reversed(said) if text and text.casefold() not in {"confirm", "cancel"}]
+
+
 def apply_order(db, session, pending, items, shop, upi):
     lines = pending["lines"]
     language = pending["language"]
     if any(row["price"] != items[row["item"]]["price"] or row["qty"] > items[row["item"]]["stock"] for row in lines):
         return draft_order(lines, items, language, large_ack=True)
     total = sum(row["subtotal"] for row in lines)
-    customer = db.execute("SELECT name,phone FROM customers WHERE id=?", (session["customer"],)).fetchone()
-    order_id = db.execute("INSERT INTO orders(customer,total) VALUES(?,?)", (session["customer"], total)).lastrowid
-    for row in lines:
-        db.execute("UPDATE items SET stock=stock-? WHERE id=?", (row["qty"], row["item"]))
-        db.execute("INSERT INTO order_items VALUES(?,?,?,?)", (order_id, row["item"], row["qty"], row["price"]))
-    reply = {
-        "hi": f"Order {order_id} ho gaya. Kul {total / 100:g} rupaye.",
-        "ta": f"ஆர்டர் {order_id} உறுதியானது. மொத்தம் {money(total)}.",
-        "mr": f"ऑर्डर {order_id} निश्चित झाली. एकूण {money(total)}.",
-    }.get(language, f"Order #{order_id} confirmed. Total {money(total)}.")
-    receipt = bill(order_id, customer["name"], lines, shop, upi)
-    receipt["customer_phone"] = customer["phone"]
-    return None, outcome(reply, language, bill=receipt)
+    db.execute("UPDATE customers SET language=? WHERE id=?", (language, session["customer"]))
+    if session["role"] == "customer":
+        # Remote voice notes wait for the shopkeeper's one-tap acceptance before any stock moves.
+        request_id = db.execute(
+            "INSERT INTO requests(session,customer,lines,total,language,heard) VALUES(?,?,?,?,?,?)",
+            (session["id"], session["customer"], json.dumps(lines), total, language,
+             json.dumps(heard(db, session["id"]), ensure_ascii=False))).lastrowid
+        reply = {
+            "hi": f"Order dukaan ko bhej diya. Kul {total / 100:g} rupaye. Confirm hote hi bill yahin aa jayega.",
+            "ta": f"ஆர்டர் கடைக்கு அனுப்பப்பட்டது. மொத்தம் {money(total)}. உறுதியானதும் பில் இங்கே வரும்.",
+            "mr": f"ऑर्डर दुकानाला पाठवली. एकूण {money(total)}. निश्चित होताच बिल इथे येईल.",
+        }.get(language, f"Order sent to the shop. Total {money(total)}. Your bill appears here once they accept it.")
+        return None, outcome(reply, language, request=request_id)
+    receipt = place_order(db, session["customer"], lines, shop, upi)
+    return None, outcome(order_placed(receipt["id"], total, language), language, bill=receipt)
 
 
 def owner_draft(db, session, parsed, items):
@@ -284,7 +349,10 @@ def advance(db, session, pending, parsed, text, items, shop, upi):
         return pending, outcome("Start a new order and enter the customer’s name and phone first.", lang)
     if intent == "reject":
         return None, outcome("Draft cancelled. Send a new voice note when ready.", lang)
-    if intent in QUERIES and session["role"] == "owner" and (not pending or pending["stage"] != "clarify"):
+    if intent == "balance" and session["role"] == "customer" and session["customer"]:
+        parsed.customer = ""  # customers may only ask about their own account
+    if intent in QUERIES and (session["role"] == "owner" or intent == "balance" and session["customer"]) and (
+            not pending or pending["stage"] != "clarify"):
         # Answer without discarding an open draft; keep its buttons on screen.
         result = answer_query(db, session, parsed, items)
         if pending:
