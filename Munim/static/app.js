@@ -11,10 +11,11 @@ const demoTitles = {
   price: "Change a price", sales: "Hear weekly sales", restock: "Get a restock list",
   stock: "Receive inventory", job: "Create a garage job card",
   balance: "Ask a customer’s balance", check: "Check stock of an item",
+  remind: "Send a payment reminder", tamil: "Order in Tamil",
 };
 const samples = role === "customer"
-  ? ["order", "size", "yes", "repeat"]
-  : ["order", "size", "yes", "payment", "balance", "check", "sales", "restock", "price", "stock", "repeat", "job", "large"];
+  ? ["order", "size", "yes", "tamil", "repeat"]
+  : ["order", "size", "yes", "payment", "balance", "remind", "check", "sales", "restock", "price", "stock", "repeat", "job", "large"];
 let config, session, contact, recorder, recordingTimeout, busy = false, unlocked = role === "customer";
 let token = "";
 let seenRequests = new Set();
@@ -65,7 +66,11 @@ function table(headers, rows) {
   const body = result.createTBody();
   rows.forEach((row) => {
     const entry = body.insertRow();
-    row.forEach((value) => entry.insertCell().textContent = value);
+    row.forEach((value) => {
+      const cell = entry.insertCell();
+      if (value instanceof Node) cell.append(value);
+      else cell.textContent = value;
+    });
   });
   return result;
 }
@@ -77,7 +82,8 @@ function receipt(bill) {
   card.append(table(["Item", "Quantity", "Subtotal"], bill.lines.map(
     (line) => [line.name, line.quantity, money(line.subtotal)])));
   card.append(node("p", "Total " + money(bill.total), "total"));
-  if (bill.upi && bill.qr) {
+  if (bill.paid) card.append(node("p", "Paid ✓", "paid"));
+  else if (bill.upi && bill.qr) {
     const link = node("a", "Pay with UPI");
     link.href = bill.upi;
     const qr = node("img");
@@ -87,6 +93,37 @@ function receipt(bill) {
   }
   $("messages").append(card);
   scrollLog();
+}
+
+function shareLink(share, label = "Send on WhatsApp") {
+  const link = node("a", label, "share-link");
+  link.href = share.whatsapp;
+  link.target = "_blank";
+  link.rel = "noopener";
+  return link;
+}
+
+function shareCard(share) {
+  const card = node("section", undefined, "share");
+  card.append(node("strong", share.label), node("p", share.text, "share-text"));
+  const actions = node("div", undefined, "form-actions");
+  const play = node("button", "▶ Play as voice note", "secondary");
+  play.type = "button";
+  play.addEventListener("click", () => speak(share.text, share.language));
+  actions.append(shareLink(share), play);
+  card.append(actions);
+  return card;
+}
+
+function payButton(order) {
+  if (order.paid) return node("span", "Paid ✓", "paid");
+  const button = node("button", "Mark paid", "small secondary");
+  button.type = "button";
+  button.addEventListener("click", () => run(async () => {
+    await api("/api/owner/orders/" + order.id + "/paid", { method: "POST", headers: ownerHeaders() });
+    await dashboard();
+  }, "Marking paid…"));
+  return button;
 }
 
 function panel(title, content, className) {
@@ -101,6 +138,7 @@ function inboxCard(request) {
   heading.append(node("strong", request.customer + (request.phone ? " · " + request.phone : "")),
     node("span", languageNames[request.language] || request.language, "badge"));
   card.append(heading);
+  if (request.summary) card.append(node("p", request.summary, "summary"));
   if (request.heard.length) {
     const quote = node("blockquote");
     quote.append(...request.heard.map((text) => node("p", "“" + text + "”")));
@@ -142,7 +180,7 @@ async function decide(id, decision, note = "") {
 }
 
 async function dashboard() {
-  const { items, customers, orders, jobs, alerts, sales, inbox } = await api("/api/owner", { headers: ownerHeaders() });
+  const { items, customers, orders, jobs, alerts, sales, inbox, restock } = await api("/api/owner", { headers: ownerHeaders() });
   const pending = inbox.filter((request) => request.status === "pending");
   const fresh = pending.filter((request) => !seenRequests.has(request.id));
   if (fresh.length && seenRequests.size && $("speak").checked) {
@@ -159,17 +197,25 @@ async function dashboard() {
       ["Orders", sales.orders], ["Sales", money(sales.current)], ["Previous 7 days", money(sales.previous)],
       ["Top items", sales.top.map((item) => item.name).join(", ") || "—"],
     ])),
-    panel("Stock alerts", table(["Item", "Alert", "Suggested restock"], alerts.map(
-      (item) => [item.name, item.detail, item.reorder || "—"]))),
+    panel("Stock alerts", withExtra(table(["Item", "Alert", "Suggested restock"], alerts.map(
+      (item) => [item.name, item.detail, item.reorder || "—"])), restock && shareLink(restock, "Send restock list to supplier ↗"))),
     panel("Inventory", table(["Item", "On hand", "Unit price"], items.map(
       (item) => [item.name, item.stock / 1000 + " " + item.unit, money(item.price)]))),
-    panel("Customer ledger", table(["Customer", "Phone", "Orders", "Due"], customers.map(
-      (customer) => [customer.name, customer.phone || "—", customer.orders, money(customer.balance)]))),
-    panel("Recent orders", table(["Order", "Customer", "Total"], orders.map(
-      (order) => ["#" + order.id, order.customer, money(order.total)]))),
+    panel("Customer ledger", table(["Customer", "Phone", "Orders", "Due", ""], customers.map(
+      (customer) => [customer.name, customer.phone || "—", customer.orders, money(customer.balance),
+        customer.reminder ? shareLink(customer.reminder, "Remind ↗") : ""]))),
+    panel("Recent orders", table(["Order", "Customer", "Total", "Payment"], orders.map(
+      (order) => ["#" + order.id, order.customer, money(order.total), payButton(order)]))),
     panel("Garage job cards", table(["Vehicle", "Complaint", "Estimate"], jobs.map(
       (job) => [job.vehicle, job.complaint, money(job.estimate)]))),
   );
+}
+
+function withExtra(content, extra) {
+  if (!extra) return content;
+  const wrapper = node("div");
+  wrapper.append(content, extra);
+  return wrapper;
 }
 
 async function checkRequests() {
@@ -228,7 +274,7 @@ async function send(payload, sampleVoice) {
   if (!session) return;
   await run(async () => {
     const id = requestId();
-    if (sampleVoice) speak(sampleVoice, /aata|kilo|Sharma|Haan|hafte|aaye|cheeni|kitna|bacha/i.test(sampleVoice) ? "hi" : "en");
+    if (sampleVoice) speak(sampleVoice, /[\u0b80-\u0bff]/.test(sampleVoice) ? "ta" : /aata|kilo|Sharma|Haan|hafte|aaye|cheeni|kitna|bacha|bhejo/i.test(sampleVoice) ? "hi" : "en");
     const result = payload instanceof Blob
       ? await api("/api/sessions/" + session + "/audio/" + id, { method: "POST", body: payload })
       : await api("/api/sessions/" + session + "/turn", {
@@ -258,6 +304,10 @@ async function send(payload, sampleVoice) {
       $("actions").append(button);
     }
     if (result.bill) receipt(result.bill);
+    for (const share of result.shares || []) {
+      $("messages").append(shareCard(share));
+      scrollLog();
+    }
     if (result.request) $("waiting").hidden = false;
     if (role === "owner") await dashboard();
   }, "Processing…");

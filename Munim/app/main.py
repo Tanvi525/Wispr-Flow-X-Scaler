@@ -26,7 +26,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .audio import normalize, transcribe
 from .db import catalog, connection, initialize
-from .logic import advance, alerts, order_bill, order_placed, outcome, place_order, refresh_bill_qr, reprice, sales
+from .logic import (LANGUAGES, advance, alerts, dues, order_bill, order_placed, order_summary, outcome, owner_language,
+                    place_order, refresh_bill_qr, reminder, reprice, restock_message, sales)
 from .nlu import aliases, gemini, local_parse
 
 load_dotenv()
@@ -45,6 +46,8 @@ SAMPLES = {
     "restock": "Show the restock list",
     "balance": "Sharma ji ka balance kitna hai",
     "check": "Chawal kitna bacha hai",
+    "remind": "Sharma ji ko payment reminder bhejo",
+    "tamil": "ரெண்டு கிலோ அரிசி, ஒரு லிட்டர் பால்",
 }
 
 
@@ -180,6 +183,7 @@ def config():
         "microphone_provider": None if demo() else ("Wispr Flow" if input_mode() == "api" else "Gemini"),
         "gemini_model": None if demo() else os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         "shop": settings()[0], "samples": SAMPLES if demo() else {},
+        "owner_language": owner_language(), "languages": LANGUAGES,
     }
 
 
@@ -412,7 +416,7 @@ def owner(x_owner_token: str | None = Header(default=None)):
               (SELECT coalesce(sum(amount),0) FROM ledger WHERE customer=customers.id) AS balance
             FROM customers ORDER BY name LIMIT 100""")]
         orders = [dict(row) for row in db.execute("""
-            SELECT orders.id, name AS customer,total,created FROM orders JOIN customers ON customer=customers.id
+            SELECT orders.id, name AS customer,total,created,paid FROM orders JOIN customers ON customer=customers.id
             ORDER BY orders.id DESC LIMIT 15""")]
         jobs = [dict(row) for row in db.execute("SELECT * FROM jobs ORDER BY id DESC LIMIT 15")]
         stored_alerts = [json.loads(row["detail"]) for row in db.execute("SELECT detail FROM alerts ORDER BY kind,item")]
@@ -423,7 +427,21 @@ def owner(x_owner_token: str | None = Header(default=None)):
                                  WHERE status='pending' OR decided >= datetime('now','-1 day')
                                  ORDER BY status='pending' DESC, requests.id DESC LIMIT 20"""):
             view = request_view(row, shop_items)
-            view.update(customer=row["name"], phone=row["phone"])
+            view.update(customer=row["name"], phone=row["phone"],
+                        summary=order_summary(row["name"], view["lines"], shop_items, owner_language()))
             inbox.append(view)
+        shop, upi = settings()
+        reminders = {person["id"]: reminder(person, shop, upi) for person in dues(db)}
+        for customer in customers:
+            customer["reminder"] = reminders.get(customer["id"])
         return {"items": items, "customers": customers, "orders": orders, "jobs": jobs,
-                "alerts": stored_alerts, "sales": sales(db), "inbox": inbox}
+                "alerts": stored_alerts, "sales": sales(db), "inbox": inbox, "restock": restock_message(db, shop)}
+
+
+@app.post("/api/owner/orders/{order_id}/paid")
+def mark_paid(order_id: int, x_owner_token: str | None = Header(default=None)):
+    authorize_owner(x_owner_token)
+    with connection(write=True) as db:
+        if not db.execute("UPDATE orders SET paid=coalesce(paid, CURRENT_TIMESTAMP) WHERE id=?", (order_id,)).rowcount:
+            raise HTTPException(404, "Order not found.")
+    return {"status": "paid"}

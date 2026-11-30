@@ -85,3 +85,11 @@ th { color: var(--muted); font-size: .74rem; }
 .warning { color: #8a4b00; font-size: .84rem; }
 .decided { color: var(--muted); font-size: .84rem; }
 .customer-page .sample span { display: block; font-weight: 400; color: var(--muted); }
+.summary { background: #eef4ff; border-radius: 8px; padding: 7px 9px; font-weight: 600; color: #183686; }
+.share { border: 1px solid #b9e3c6; background: #f3fbf5; border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.share-text { white-space: pre-line; font-size: .88rem; }
+.share-link { color: #12753a; font-weight: 700; }
+.panel .share-link { display: inline-block; margin-top: 10px; font-size: .85rem; }
+td .share-link { margin: 0; }
+button.small { padding: 4px 8px; font-size: .76rem; }
+.paid { color: #12753a; font-weight: 700; font-size: .82rem; }

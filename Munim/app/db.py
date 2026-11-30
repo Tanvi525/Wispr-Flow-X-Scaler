@@ -4,21 +4,21 @@ from contextlib import contextmanager
 from pathlib import Path
 
 CATALOG = [
-    ("atta", "Wheat flour", "aata|atta|आटा|godhumai|கோதுமை", "kg", 4600, 25, 5),
-    ("ghee", "Ghee", "ghee|घी|nei|நெய்", "kg", 75000, 8, 3),
-    ("rice", "Rice", "chawal|rice|चावल|arisi", "kg", 6500, 35, 6),
-    ("sugar", "Sugar", "cheeni|sugar|chini|चीनी", "kg", 4800, 70, 5),
-    ("dal", "Toor dal", "dal|दाल|toor dal", "kg", 14500, 22, 4),
-    ("salt", "Salt", "namak|salt|नमक", "kg", 2600, 10, 3),
-    ("oil", "Sunflower oil", "tel|oil|तेल", "l", 14500, 9, 3),
-    ("milk", "Milk", "doodh|milk|दूध|paal", "l", 6000, 5, 4),
-    ("tea", "Tea", "chai|tea|चाय", "packet", 12000, 12, 3),
+    ("atta", "Wheat flour", "aata|atta|आटा|godhumai|கோதுமை மாவு|கோதுமை|गव्हाचे पीठ|कणिक", "kg", 4600, 25, 5),
+    ("ghee", "Ghee", "ghee|घी|nei|நெய்|तूप", "kg", 75000, 8, 3),
+    ("rice", "Rice", "chawal|rice|चावल|arisi|அரிசி|तांदूळ", "kg", 6500, 35, 6),
+    ("sugar", "Sugar", "cheeni|sugar|chini|चीनी|சர்க்கரை|साखर", "kg", 4800, 70, 5),
+    ("dal", "Toor dal", "dal|दाल|toor dal|பருப்பு|डाळ", "kg", 14500, 22, 4),
+    ("salt", "Salt", "namak|salt|नमक|உப்பு|मीठ", "kg", 2600, 10, 3),
+    ("oil", "Sunflower oil", "tel|oil|तेल|எண்ணெய்", "l", 14500, 9, 3),
+    ("milk", "Milk", "doodh|milk|दूध|paal|பால்", "l", 6000, 5, 4),
+    ("tea", "Tea", "chai|tea|चाय|டீ|தேநீர்|चहा", "packet", 12000, 12, 3),
     ("maggi", "Maggi", "maggi|मैगी|noodles", "packet", 1500, 4, 5),
     ("biscuits", "Biscuits", "biscuits|biscuit|बिस्कुट", "packet", 2000, 18, 5),
-    ("soap", "Soap", "sabun|soap|साबुन", "piece", 3500, 14, 4),
-    ("eggs", "Eggs", "anda|egg|eggs|अंडा", "piece", 800, 36, 12),
-    ("bread", "Bread", "bread|ब्रेड", "piece", 4500, 4, 5),
-    ("poha", "Poha", "poha|पोहा", "kg", 7000, 11, 3),
+    ("soap", "Soap", "sabun|soap|साबुन|சோப்பு|साबण", "piece", 3500, 14, 4),
+    ("eggs", "Eggs", "anda|egg|eggs|अंडा|अंडे|முட்டை|अंडी", "piece", 800, 36, 12),
+    ("bread", "Bread", "bread|ब्रेड|ரொட்டி|பிரெட்", "piece", 4500, 4, 5),
+    ("poha", "Poha", "poha|पोहा|அவல்|पोहे", "kg", 7000, 11, 3),
 ]
 BRANDED_ITEMS = [
     ("oreo", "Oreo Original", "oreo|oreos|oreo biscuit|oreo biscuits|oreo cookie|oreo cookies|orio|ओरियो|ओरिओ", "packet", 3000, 20, 5),
@@ -28,6 +28,19 @@ BRANDED_ITEMS = [
     ("dairy-milk", "Dairy Milk", "dairy milk|cadbury dairy milk|डेयरी मिल्क", "piece", 4000, 15, 4),
     ("coca-cola", "Coca-Cola", "coca cola|coca-cola|cocacola|coke|कोका कोला|कोक", "piece", 4000, 16, 4),
 ]
+
+# Names read back to customers and owners in their own language. Hindi uses the Hinglish
+# spelling customers dictate; items without an entry fall back to the catalog name.
+LOCAL_NAMES = {
+    "hi": {"atta": "aata", "ghee": "ghee", "rice": "chawal", "sugar": "cheeni", "dal": "dal", "salt": "namak",
+           "oil": "tel", "milk": "doodh", "tea": "chai", "maggi": "Maggi", "biscuits": "biscuit", "soap": "sabun",
+           "eggs": "ande", "bread": "bread", "poha": "poha"},
+    "ta": {"atta": "கோதுமை மாவு", "ghee": "நெய்", "rice": "அரிசி", "sugar": "சர்க்கரை", "dal": "பருப்பு",
+           "salt": "உப்பு", "oil": "எண்ணெய்", "milk": "பால்", "tea": "டீ", "soap": "சோப்பு", "eggs": "முட்டை",
+           "bread": "பிரெட்", "poha": "அவல்"},
+    "mr": {"atta": "कणिक", "ghee": "तूप", "rice": "तांदूळ", "sugar": "साखर", "dal": "डाळ", "salt": "मीठ",
+           "oil": "तेल", "milk": "दूध", "tea": "चहा", "soap": "साबण", "eggs": "अंडी", "bread": "ब्रेड", "poha": "पोहे"},
+}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
@@ -100,8 +113,17 @@ def initialize():
             db.execute("ALTER TABLE customers ADD COLUMN phone TEXT")
         if "language" not in columns:
             db.execute("ALTER TABLE customers ADD COLUMN language TEXT")
+        if "paid" not in {row["name"] for row in db.execute("PRAGMA table_info(orders)")}:
+            db.execute("ALTER TABLE orders ADD COLUMN paid TEXT")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS customer_phone ON customers(phone) WHERE phone IS NOT NULL")
         seeded = db.execute("SELECT 1 FROM items LIMIT 1").fetchone()
+        for key, _, names, *_ in CATALOG + BRANDED_ITEMS:
+            # Merge newly added spoken names into existing shops, keeping any the shop taught us.
+            row = db.execute("SELECT aliases FROM items WHERE id=?", (key,)).fetchone()
+            if row:
+                known = names.split("|")
+                merged = known + [alias for alias in row["aliases"].split("|") if alias not in known]
+                db.execute("UPDATE items SET aliases=? WHERE id=?", ("|".join(merged), key))
         db.executemany(
             "INSERT OR IGNORE INTO items VALUES(?,?,?,?,?,?,?,NULL)",
             [(key, name, aliases, unit, price, stock * 1000, floor * 1000)

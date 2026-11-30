@@ -12,26 +12,32 @@ NUMBERS = {
     "saat": "7", "seven": "7", "aath": "8", "eight": "8", "nau": "9", "nine": "9",
     "das": "10", "ten": "10", "aadha": ".5", "adha": ".5", "half": ".5", "sawa": "1.25",
     "dhai": "2.5", "dedh": "1.5", "एक": "1", "दो": "2", "तीन": "3", "चार": "4", "पांच": "5",
-    "आधा": ".5", "डेढ़": "1.5", "ढाई": "2.5", "oru": "1", "rendu": "2",
+    "आधा": ".5", "डेढ़": "1.5", "ढाई": "2.5", "oru": "1", "rendu": "2", "moonu": "3",
+    "ஒரு": "1", "ஒன்று": "1", "இரண்டு": "2", "ரெண்டு": "2", "மூன்று": "3", "நான்கு": "4", "ஐந்து": "5",
+    "அரை": ".5", "दोन": "2", "अर्धा": ".5", "अर्धा": ".5", "सव्वा": "1.25", "पाच": "5",
 }
 UNITS = {
     "kilograms": "kg", "kilogram": "kg", "kilos": "kg", "kilo": "kg", "kg": "kg",
-    "किलो": "kg", "கிலோ": "kg", "grams": "g", "gram": "g", "g": "g", "ग्राम": "g",
-    "liter": "l", "litre": "l", "litres": "l", "l": "l", "लीटर": "l",
-    "ml": "ml", "packets": "packet", "packet": "packet", "पैकेट": "packet",
+    "किलो": "kg", "கிலோ": "kg", "grams": "g", "gram": "g", "g": "g", "ग्राम": "g", "கிராம்": "g",
+    "liter": "l", "litre": "l", "litres": "l", "l": "l", "लीटर": "l", "लिटर": "l", "லிட்டர்": "l",
+    "ml": "ml", "packets": "packet", "packet": "packet", "पैकेट": "packet", "பாக்கெட்": "packet", "पाकीट": "packet",
     "pieces": "piece", "piece": "piece", "dozen": "dozen", "paav": "paav", "pav": "paav",
 }
 NUMBER = r"(?:\d+(?:\.\d+)?|\.\d+|" + "|".join(NUMBERS) + ")"
 UNIT = r"(?:" + "|".join(UNITS) + ")"
 QUANTITY = re.compile(r"(?<![\w.-])(" + NUMBER + r")(?:\s*(" + UNIT + r"))?(?!\w)")
 INTENTS = Literal["order", "repeat", "credit", "payment", "price", "stock", "sales",
-                  "restock", "balance", "stockcheck", "confirm", "reject", "job", "unknown"]
+                  "restock", "balance", "stockcheck", "remind", "confirm", "reject", "job", "unknown"]
 FILLER = re.compile(r"(?<!\w)(?:de do|bhej do|kar do|de dijiye|bhej dijiye|de dena|bhej dena|dena|chahiye|"
-                    r"please|mujhe|दे दो|भेज दो|कर दो|चाहिए|मुझे)(?!\w)")
+                    r"please|mujhe|दे दो|भेज दो|कर दो|चाहिए|मुझे|வேணும்|வேண்டும்|அனுப்புங்க|குடுங்க|கொடுங்க|"
+                    r"पाहिजे|पाठवून द्या|पाठवा|द्या)(?!\w)")
+MARATHI = re.compile(r"(?:आणि|पाहिजे|द्या|पाठवा|तांदूळ|साखर|दोन|अर्धा|तूप|किती|आहे|झाले)")
 BALANCE = re.compile(r"(?<!\w)(?:balance|baaki|baki|bakaya|hisaab|hisab|outstanding|dues?|owes?|"
                      r"kitna udhaar|udhaar kitna|बाकी|हिसाब)(?!\w)")
 STOCK_CHECK = re.compile(r"(?<!\w)(?:kitn[aei] (?:bacha|bache|bachi|stock|hai|hain|pada)|how (?:much|many)|"
                          r"left|stock check|check stock|in stock|stock (?:of|kitna)|कितना)(?!\w)")
+REMIND = re.compile(r"(?<!\w)(?:remind|reminder|yaad dila\w*|tagada|tagaada|याद दिला\w*|रिमाइंडर|தகவல் அனுப்பு)(?!\w)")
+EVERYONE = {"sab", "sabko", "sabhi", "everyone", "all", "everybody", "सबको", "सब"}
 PAYMENT_WORDS = {"jama", "paid", "diye", "de diye", "bhare", "gave"}
 PAYMENT = re.compile(r"(.+?)\s+(?:(?:ka|ke|ki|ne|se)\s+)?(?:rs\.?\s*|₹\s*)?(\d+(?:\.\d+)?)"
                      r"(?:\s*(?:rupaye|rupay|rupees|rs))?\s+(jama|udhaar|udhar|paid|credit|de diye|diye|bhare|likh)\b")
@@ -39,7 +45,9 @@ PAYMENT_EN = re.compile(r"(.+?)\s+(paid|gave)\s+(?:rs\.?\s*|₹\s*)?(\d+(?:\.\d+
 NOT_A_NAME = {"ka", "ke", "ki", "balance", "baaki", "baki", "bakaya", "hisaab", "hisab", "kitna", "kitni",
               "hai", "how", "much", "does", "do", "owe", "owes", "what", "is", "outstanding", "due", "dues",
               "udhaar", "the", "of", "batao", "bata", "check", "show", "tell", "me", "का", "की", "बाकी",
-              "हिसाब", "कितना", "है", "mera", "meri", "mere", "my", "मेरा"}
+              "हिसाब", "कितना", "है", "mera", "meri", "mere", "my", "मेरा", "ko", "reminder", "remind", "bhejo",
+              "bhej", "send", "a", "to", "yaad", "dilao", "dila", "tagada", "tagaada", "karo", "payment", "को",
+              "रिमाइंडर", "भेजो", "with", "dues", "customers", "jinka", "baaki", "hai", "unko", "logon"}
 
 
 class Line(BaseModel):
@@ -105,12 +113,13 @@ def split_runs(part):
 
 def local_parse(text, items):
     value = text.strip().casefold().strip(".!?। ")
-    language = "ta" if re.search(r"[\u0b80-\u0bff]", value) else (
-        "hi" if re.search(r"[\u0900-\u097f]|\b(bhaiya|bhej|aata|cheeni|kilo|jama|udhaar|hafte|kitna|gaya|haan|aaye|de do)\b", value) else "en")
+    language = "ta" if re.search(r"[\u0b80-\u0bff]", value) else "mr" if MARATHI.search(value) else (
+        "hi" if re.search(r"[\u0900-\u097f]|\b(bhaiya|bhej|bhejo|aata|cheeni|kilo|jama|udhaar|hafte|kitna|gaya|haan|aaye|de do|"
+        r"batao|dilao|sabko|diye|bacha|chahiye|mujhe|ka|ki|ko|hai)\b", value) else "en")
     result = dict(language=language, intent="unknown", lines=[], customer="", amount="", vehicle="", complaint="")
-    if value in {"confirm", "yes", "haan", "han", "हाँ", "हां", "correct", "sahi", "ஆம்", "हो"}:
+    if value in {"confirm", "yes", "haan", "han", "हाँ", "हां", "correct", "sahi", "ஆம்", "சரி", "ஆமா", "हो", "होय"}:
         result["intent"] = "confirm"
-    elif value in {"no", "nahi", "nahin", "नहीं", "cancel", "reject", "இல்லை", "नाही"}:
+    elif value in {"no", "nahi", "nahin", "नहीं", "cancel", "reject", "இல்லை", "வேண்டாம்", "नाही", "नको"}:
         result["intent"] = "reject"
     elif any(s in value for s in ("same as last", "repeat last", "pichla order", "पिछला ऑर्डर")):
         result["intent"] = "repeat"
@@ -125,6 +134,9 @@ def local_parse(text, items):
                       customer=match[1], amount=match[2])
     elif match := PAYMENT_EN.search(value):
         result.update(intent="payment", customer=match[1], amount=match[3])
+    elif REMIND.search(value) and not re.search(r"\d", value):
+        words = [w for w in re.sub(r"'s\b", "", value).split() if w not in NOT_A_NAME]
+        result.update(intent="remind", customer="*" if not words or set(words) & EVERYONE else " ".join(words))
     elif BALANCE.search(value) and not re.search(r"\d", value):
         words = re.sub(r"'s\b", "", value).split()
         result.update(intent="balance", customer=" ".join(w for w in words if w not in NOT_A_NAME))
@@ -138,7 +150,7 @@ def local_parse(text, items):
         # Split only explicit list separators. Each segment must resolve to one catalog item.
         value = re.sub(r"^(?:bhaiya|bhaiyya|bhai|भैया)\s*,?\s*", "", value)
         value = " ".join(FILLER.sub(" ", value).split())
-        segments = [run for part in re.split(r"\s+(?:aur|and|और)\s+|,\s*", value) for run in split_runs(part)]
+        segments = [run for part in re.split(r"\s+(?:aur|and|और|आणि|மற்றும்)\s+|,\s*", value) for run in split_runs(part)]
         if len(segments) > 15:
             return Parsed(**{**result, 'intent': 'unknown'})
         found = []
@@ -188,6 +200,7 @@ async def gemini(client, model, transcript, items, pending, *, wav=None):
         "Use order with line items, repeat for previous order, payment for jama, "
         "credit for udhaar, price for a price update, stock for arrivals, "
         "balance when asking what a customer owes (put the name in customer), "
+        "remind to send a payment reminder (customer is the name, or * for everyone with dues), "
         "stockcheck when asking how much of a product is left (one line per product, empty quantity). "
         "Use confirm/reject only for unambiguous confirmation/cancellation. "
         "Use decimal quantity strings, kg/g/l/ml/piece/packet/dozen/paav. "

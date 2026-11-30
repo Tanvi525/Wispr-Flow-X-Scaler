@@ -1,10 +1,69 @@
 import json
+import os
 import re
 import unicodedata
 from difflib import SequenceMatcher
 from urllib.parse import urlencode
 
+from urllib.parse import quote
+
+from .db import LOCAL_NAMES
 from .nlu import aliases, decimal, quantity, stock_qty
+
+LANGUAGES = {"en": "English", "hi": "Hindi", "ta": "Tamil", "mr": "Marathi"}
+PHRASES = {
+    "cancelled": {"en": "Draft cancelled. Send a new voice note when ready.",
+                  "hi": "Order cancel kar diya. Jab chahein naya voice note bhejiye.",
+                  "ta": "ஆர்டர் ரத்து செய்யப்பட்டது. தயாரானதும் புதிய குரல் செய்தி அனுப்புங்கள்.",
+                  "mr": "ऑर्डर रद्द केली. तयार झाल्यावर नवीन व्हॉइस नोट पाठवा."},
+    "finish": {"en": "Say confirm or cancel to finish this draft.",
+               "hi": "Is order ke liye haan ya cancel boliye.",
+               "ta": "இந்த ஆர்டருக்கு ஆம் அல்லது வேண்டாம் என்று சொல்லுங்கள்.",
+               "mr": "या ऑर्डरसाठी होय किंवा नको सांगा."},
+    "unclear": {"en": "I didn't catch a command. Try a product and quantity.",
+                "hi": "Samajh nahi aaya. Saaman aur maatra boliye, jaise “2 kilo aata”.",
+                "ta": "புரியவில்லை. பொருளும் அளவும் சொல்லுங்கள், உதா. “ரெண்டு கிலோ அரிசி”.",
+                "mr": "समजले नाही. वस्तू आणि प्रमाण सांगा, उदा. “दोन किलो तांदूळ”."},
+    "no_previous": {"en": "No previous order found. What would you like?",
+                    "hi": "Pichhla order nahi mila. Kya chahiye?",
+                    "ta": "முந்தைய ஆர்டர் இல்லை. என்ன வேண்டும்?",
+                    "mr": "मागची ऑर्डर सापडली नाही. काय हवे?"},
+    "short": {"en": "Only {left} of {name} available.{alt} Send your revised order.",
+              "hi": "{name} sirf {left} bacha hai.{alt} Naya order bhejiye.",
+              "ta": "{name} {left} மட்டுமே உள்ளது.{alt} திருத்திய ஆர்டரை அனுப்புங்கள்.",
+              "mr": "{name} फक्त {left} शिल्लक आहे.{alt} सुधारित ऑर्डर पाठवा."},
+    "alt": {"en": " Available in the same unit: {names}.", "hi": " Iski jagah le sakte hain: {names}.",
+            "ta": " இவை கிடைக்கும்: {names}.", "mr": " हे उपलब्ध आहे: {names}."},
+    "summary": {"en": "{customer} ordered {goods}. Total {total}.",
+                "hi": "{customer} ne {goods} manga hai. Kul {rupees} rupaye.",
+                "ta": "{customer} {goods} ஆர்டர் செய்தார். மொத்தம் {total}.",
+                "mr": "{customer} यांनी {goods} मागवले. एकूण {total}."},
+    "reminder": {"en": "Hello {name}, a gentle reminder from {shop}: {total} is pending on your account. "
+                       "Please pay when convenient. Thank you!",
+                 "hi": "Namaste {name}, {shop} se yaad dilana tha ki aapke khate mein {rupees} rupaye baaki hain. "
+                       "Suvidha anusaar bhugtan kar dijiye. Dhanyavaad!",
+                 "ta": "வணக்கம் {name}, {shop} இலிருந்து ஒரு நினைவூட்டல்: உங்கள் கணக்கில் {total} நிலுவையில் உள்ளது. "
+                       "வசதியான நேரத்தில் செலுத்தவும். நன்றி!",
+                 "mr": "नमस्कार {name}, {shop} कडून आठवण: तुमच्या खात्यावर {total} बाकी आहे. "
+                       "सोयीनुसार भरणा करा. धन्यवाद!"},
+}
+
+
+def owner_language():
+    return os.getenv("MUNIM_OWNER_LANGUAGE", "hi").strip() or "hi"
+
+
+def say(key, language, **values):
+    return PHRASES[key].get(language, PHRASES[key]["en"]).format(**values)
+
+
+def local_name(item, language):
+    return LOCAL_NAMES.get(language, {}).get(item["id"], item["name"])
+
+
+def whatsapp(text, phone=None):
+    digits = "".join(char for char in phone or "" if char.isdigit())
+    return f"https://wa.me/{digits}?text={quote(text)}"
 
 
 def money(paise):
@@ -100,21 +159,20 @@ def draft_order(lines, items, language, large_ack=False):
             return pending, outcome(f'Please double-check {show_qty(qty, item["unit"])} of {item["name"]}. Is that right?',
                                     actions=["confirm", "cancel"], language=language)
         if qty > item["stock"]:
-            alternatives = [other["name"] for other in items.values()
+            alternatives = [local_name(other, language) for other in items.values()
                             if other["id"] != key and other["unit"] == item["unit"] and other["stock"] >= qty][:2]
-            suffix = f' Available in the same unit: {", ".join(alternatives)}.' if alternatives else ""
-            return None, outcome(f'Only {show_qty(item["stock"], item["unit"])} of {item["name"]} available.'
-                                 f'{suffix} Send your revised order.', language=language)
+            suffix = say("alt", language, names=", ".join(alternatives)) if alternatives else ""
+            return None, outcome(say("short", language, left=show_qty(item["stock"], item["unit"]),
+                                     name=local_name(item, language), alt=suffix), language=language)
     summary = []
     for key, qty in unique.items():
         item = items[key]
         summary.append(dict(item=key, name=item["name"], quantity=show_qty(qty, item["unit"]),
                             qty=qty, price=item["price"], subtotal=line_total(qty, item["price"])))
     total = sum(row["subtotal"] for row in summary)
-    readback = ", ".join(f'{row["quantity"]} {row["name"]}' for row in summary)
+    readback = ", ".join(f'{row["quantity"]} {local_name(items[row["item"]], language)}' for row in summary)
     reply = f"{readback}. Total {money(total)}. Confirm?"
     if language == "hi":
-        readback = ", ".join(f'{row["quantity"]} {items[row["item"]]["aliases"].split("|")[0]}' for row in summary)
         reply = f"{readback}. Kul {total / 100:g} rupaye. Confirm karein?"
     elif language == "ta":
         reply = f"{readback}. மொத்தம் {money(total)}. உறுதிப்படுத்தவா?"
@@ -144,13 +202,14 @@ def clarify(lines, items, language):
             actions = list(items)
     else:
         item = items[line["item"]]
+        name = local_name(item, language)
         if item["unit"] == "kg":
-            question = f'{item["name"]}: 500 gram or 1 kilo?'
-            if language == "hi":
-                question = f'{item["aliases"].split("|")[0]} 500 gram ya 1 kilo?'
+            question = {"hi": f"{name} 500 gram ya 1 kilo?", "ta": f"{name}: அரை கிலோவா, ஒரு கிலோவா?",
+                        "mr": f"{name}: अर्धा किलो की एक किलो?"}.get(language, f"{name}: 500 gram or 1 kilo?")
             actions = ["500 g", "1 kg", "2 kg"]
         else:
-            question = f'How many {item["unit"]} of {item["name"]}?'
+            question = {"hi": f'{name} kitne {item["unit"]}?', "ta": f'{name} எத்தனை {item["unit"]}?',
+                        "mr": f'{name} किती {item["unit"]}?'}.get(language, f'How many {item["unit"]} of {name}?')
             actions = [f'{n} {item["unit"]}' for n in (1, 2, 3)]
     return dict(stage="clarify", lines=lines, index=index, language=language, attempts=0), outcome(
         question, language, actions=[*actions, "cancel"],
@@ -188,16 +247,49 @@ def place_order(db, customer_id, lines, shop, upi):
     return receipt
 
 
+def order_summary(customer, lines, items, language):
+    goods = ", ".join(f'{show_qty(row["qty"], items[row["item"]]["unit"])} {local_name(items[row["item"]], language)}'
+                      for row in lines if row["item"] in items)
+    total = sum(row["subtotal"] for row in lines)
+    return say("summary", language, customer=customer, goods=goods, total=money(total), rupees=f"{total / 100:g}")
+
+
+def dues(db):
+    return [dict(row) for row in db.execute("""
+        SELECT customers.id, name, phone, coalesce(language,'hi') AS language, sum(amount) AS due
+        FROM customers JOIN ledger ON ledger.customer=customers.id GROUP BY customers.id HAVING due > 0
+        ORDER BY due DESC""")]
+
+
+def reminder(person, shop, upi):
+    text = say("reminder", person["language"], name=person["name"], shop=shop, total=money(person["due"]),
+               rupees=f'{person["due"] / 100:g}')
+    if upi:
+        text += "\n" + bill(0, "", [{"subtotal": person["due"]}], shop, upi)["upi"].replace("Munim+0", "Udhaar")
+    return dict(label=f'{person["name"]} · {money(person["due"])} · {LANGUAGES.get(person["language"], "")}',
+                text=text, language=person["language"], whatsapp=whatsapp(text, person["phone"]))
+
+
+def restock_message(db, shop):
+    rows = [row for row in alerts(db) if row["kind"] == "Low stock"]
+    if not rows:
+        return None
+    text = f"Namaste, {shop} ke liye yeh maal bhej dijiye:\n" + "\n".join(
+        f'• {row["name"]}: {row["reorder"]}' for row in rows)
+    return dict(label="Restock list for supplier", text=text, language="hi",
+                whatsapp=whatsapp(text, os.getenv("MUNIM_SUPPLIER_PHONE")))
+
+
 def order_bill(db, order_id, shop, upi):
     """Rebuild the receipt for a saved order."""
-    order = db.execute("""SELECT orders.total, name, phone FROM orders JOIN customers ON customers.id=customer
+    order = db.execute("""SELECT orders.total, orders.paid, name, phone FROM orders JOIN customers ON customers.id=customer
                           WHERE orders.id=?""", (order_id,)).fetchone()
     lines = [dict(item=row["item"], name=row["name"], qty=row["qty"], price=row["price"],
                   quantity=show_qty(row["qty"], row["unit"]), subtotal=line_total(row["qty"], row["price"]))
              for row in db.execute("""SELECT item, name, unit, qty, order_items.price FROM order_items
                                       JOIN items ON items.id=item WHERE order_id=?""", (order_id,))]
     receipt = bill(order_id, order["name"], lines, shop, upi)
-    receipt["customer_phone"] = order["phone"]
+    receipt.update(customer_phone=order["phone"], paid=order["paid"])
     return receipt
 
 
@@ -305,11 +397,26 @@ def apply_owner(db, pending):
     return outcome(f"Job card #{job_id} saved.", language)
 
 
-QUERIES = {"sales", "restock", "balance", "stockcheck"}
+QUERIES = {"sales", "restock", "balance", "stockcheck", "remind"}
 
 
-def answer_query(db, session, parsed, items):
+def answer_query(db, session, parsed, items, shop="", upi=""):
     intent, lang = parsed.intent, parsed.language
+    if intent == "remind":
+        name = " ".join(parsed.customer.casefold().split())
+        owing = dues(db)
+        chosen = owing if name in {"", "*"} else [row for row in owing if name in {row["name"].casefold(), row["id"]}]
+        if not chosen:
+            person = next((row for row in db.execute("SELECT name FROM customers") if name == row["name"].casefold()), None)
+            return outcome(f'{person["name"]} has nothing due.' if person else
+                           "No customer with dues matched. Say the name, or “sabko reminder bhejo”.", lang)
+        shares = [reminder(person, shop, upi) for person in chosen]
+        names = ", ".join(person["name"] for person in chosen)
+        if lang == "hi":
+            return outcome(f"{names} ke liye reminder taiyaar hai, unki bhasha mein. WhatsApp par bhejne ke liye tap "
+                           "kijiye.", lang, shares=shares)
+        return outcome(f"Reminder ready for {names}, written in each customer’s language. Tap to send it on WhatsApp "
+                       "or play it aloud.", lang, shares=shares)
     if intent == "sales":
         report = sales(db)
         top = ", ".join(row["name"] for row in report["top"]) or "no items yet"
@@ -317,7 +424,9 @@ def answer_query(db, session, parsed, items):
                        f'Top items: {top}. Last week: {money(report["previous"])}.', lang)
     if intent == "restock":
         rows = [f'{row["name"]}: {row["reorder"]}' for row in alerts(db) if row["kind"] == "Low stock"]
-        return outcome("Restock " + ", ".join(rows) if rows else "No items need restocking.", lang)
+        share = restock_message(db, shop)
+        return outcome("Restock " + ", ".join(rows) if rows else "No items need restocking.", lang,
+                       **({"shares": [share]} if share else {}))
     if intent == "balance":
         name = " ".join(parsed.customer.casefold().split())
         people = [row for row in db.execute("SELECT * FROM customers")
@@ -348,13 +457,13 @@ def advance(db, session, pending, parsed, text, items, shop, upi):
     if session["customer"] is None and intent in {"order", "repeat", "job"}:
         return pending, outcome("Start a new order and enter the customer’s name and phone first.", lang)
     if intent == "reject":
-        return None, outcome("Draft cancelled. Send a new voice note when ready.", lang)
+        return None, outcome(say("cancelled", pending["language"] if pending else lang), lang)
     if intent == "balance" and session["role"] == "customer" and session["customer"]:
         parsed.customer = ""  # customers may only ask about their own account
     if intent in QUERIES and (session["role"] == "owner" or intent == "balance" and session["customer"]) and (
             not pending or pending["stage"] != "clarify"):
         # Answer without discarding an open draft; keep its buttons on screen.
-        result = answer_query(db, session, parsed, items)
+        result = answer_query(db, session, parsed, items, shop, upi)
         if pending:
             result["actions"] = ["confirm", "cancel"]
         return pending, result
@@ -394,7 +503,7 @@ def advance(db, session, pending, parsed, text, items, shop, upi):
         if stage == "order" and intent == "order":
             return clarify(order_lines(parsed, items), items, parsed.language) if parsed.lines else (
                 pending, outcome("Please give the complete corrected order.", lang, actions=["confirm", "cancel"]))
-        return pending, outcome("Say confirm or cancel to finish this draft.", lang, actions=["confirm", "cancel"])
+        return pending, outcome(say("finish", lang), lang, actions=["confirm", "cancel"])
     if intent == "order" and parsed.lines:
         return clarify(order_lines(parsed, items), items, lang)
     if intent == "repeat":
@@ -403,7 +512,7 @@ def advance(db, session, pending, parsed, text, items, shop, upi):
             (SELECT id FROM orders WHERE customer=? ORDER BY id DESC LIMIT 1)""", (session["customer"],))]
         if rows:
             return draft_order(rows, items, lang)
-        return None, outcome("No previous order found. What would you like?", lang)
+        return None, outcome(say("no_previous", lang), lang)
     if session["role"] == "owner" and intent in {"payment", "credit", "stock", "price", "job"}:
         return owner_draft(db, session, parsed, items)
-    return None, outcome("I didn't catch a command. Try a product and quantity.", lang)
+    return None, outcome(say("unclear", lang), lang)

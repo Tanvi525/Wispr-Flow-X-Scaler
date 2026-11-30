@@ -140,7 +140,7 @@ class Workflows(unittest.TestCase):
         self.assertIn("Tap a product", self.turn(session, text="still unsure")["reply"])
         self.turn(session, action="cancel")
         self.assertIn("double-check", self.turn(session, sample="large")["reply"])
-        self.assertIn("available", self.turn(session, sample="yes")["reply"])
+        self.assertIn("sirf 70 kg bacha", self.turn(session, sample="yes")["reply"])
         self.assertEqual(self.item("sugar")["stock"], 70000)
 
     def test_two_blank_turns_offer_a_tappable_order(self):
@@ -252,7 +252,49 @@ class Workflows(unittest.TestCase):
 
     def test_own_balance_at_counter(self):
         session = self.contact_session()
-        self.assertIn("no dues", self.turn(session, text="mera balance batao")["reply"])
+        self.assertIn("koi baaki nahi", self.turn(session, text="mera balance batao")["reply"])
+
+
+    def test_tamil_note_reaches_hindi_owner_and_bill_returns_in_tamil(self):
+        customer = self.remote_customer("Selvi", "9000000001")
+        draft = self.turn(customer, text="ரெண்டு கிலோ அரிசி, ஒரு லிட்டர் பால்")
+        self.assertEqual((draft["language"], draft["total"]), ("ta", 19000))
+        self.assertIn("அரிசி", draft["reply"])
+        self.assertIn("கடைக்கு", self.turn(customer, text="சரி")["reply"])
+        request = self.dashboard()["inbox"][0]
+        self.assertEqual(request["summary"], "Selvi ne 2 kg chawal, 1 l doodh manga hai. Kul 190 rupaye.")
+        self.client.post(f"/api/owner/requests/{request['id']}", json={"decision": "accept"})
+        mine = self.client.get(f"/api/sessions/{customer}/requests").json()[0]
+        self.assertIn("உறுதியானது", mine["reply"])
+
+    def test_marathi_order_and_clarifying_question(self):
+        session = self.contact_session()
+        self.assertEqual(self.turn(session, text="दोन किलो तांदूळ आणि एक किलो साखर")["total"], 17800)
+        question = self.turn(self.contact_session(), text="तूप पाठवा")
+        self.assertEqual(question["reply"], "तूप: अर्धा किलो की एक किलो?")
+
+    def test_reminders_in_customer_language_and_supplier_list(self):
+        session = self.session()
+        reply = self.turn(session, text="Sharma ji ko payment reminder bhejo")
+        self.assertIn("reminder taiyaar", reply["reply"])
+        share = reply["shares"][0]
+        self.assertIn("1700 rupaye baaki", share["text"])
+        self.assertTrue(share["whatsapp"].startswith("https://wa.me/?text=Namaste%20Sharma"))
+        self.assertIn("nothing due", self.turn(session, text="remind Meena")["reply"])
+        ledger = {row["id"]: row for row in self.dashboard()["customers"]}
+        self.assertIn("1700 rupaye", ledger["sharma"]["reminder"]["text"])
+        self.assertIsNone(ledger["meena"]["reminder"])
+        self.assertIn("Maggi: 6 packet", self.dashboard()["restock"]["text"])
+        self.assertIn("wa.me", self.turn(session, sample="restock")["shares"][0]["whatsapp"])
+
+    def test_mark_bill_paid(self):
+        session = self.contact_session()
+        self.turn(session, text="2 kilo aata")
+        order = self.turn(session, action="confirm")["bill"]["id"]
+        self.assertIsNone(self.dashboard()["orders"][0]["paid"])
+        self.assertEqual(self.client.post(f"/api/owner/orders/{order}/paid").status_code, 200)
+        self.assertIsNotNone(self.dashboard()["orders"][0]["paid"])
+        self.assertEqual(self.client.post("/api/owner/orders/999/paid").status_code, 404)
 
 
 if __name__ == "__main__":
