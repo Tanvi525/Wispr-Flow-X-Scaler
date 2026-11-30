@@ -9,8 +9,8 @@ Speak an order with Wispr Flow. Munim checks it against the catalog and stock, a
 You need Docker Desktop. No keys are needed.
 
 ```bash
-git clone https://github.com/Tanvi525/munim.git
-cd munim
+git clone https://github.com/Tanvi525/Wispr-Flow-X-Scaler.git
+cd Wispr-Flow-X-Scaler
 docker compose up
 ```
 
@@ -99,7 +99,7 @@ The only external key is the Google service account. Wispr Flow runs as a deskto
 
 ## Put the demo online
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Tanvi525/munim)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Tanvi525/Wispr-Flow-X-Scaler)
 
 [render.yaml](render.yaml) describes a demo-mode web service. In Render, choose **New → Blueprint** and select this repository. Render supplies HTTPS. Free instances sleep when idle, so open the link shortly before a demo, and data resets when the instance restarts.
 
